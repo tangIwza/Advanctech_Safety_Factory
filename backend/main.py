@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from .config import Settings
 from .detector import Detector
 from .monitor import Monitor
+from .odm_camera import ip_camera_streams
 from .rules import classify_name
 from .schemas import MonitorSettings, StartRequest, ZoneInput, ZonePatch
 from .store import ConflictError, Store
@@ -185,6 +186,18 @@ def create_app(settings=None, detector_factory=Detector):
     def start(value: StartRequest):
         app.state.monitor.start(value)
         return status()
+
+    @app.post("/api/stream/ip-camera")
+    def start_ip_camera():
+        monitor = app.state.monitor
+        with monitor.lifecycle:
+            for address in ip_camera_streams():
+                try:
+                    monitor.start(StartRequest(kind="camera", address=address), source_name="NWP 561-IP")
+                except ValueError:
+                    continue
+                return status()
+        raise RuntimeError("The NWP camera was found, but its video streams could not be opened.")
 
     @app.post("/api/stream/stop")
     def stop():

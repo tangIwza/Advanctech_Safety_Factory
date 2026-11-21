@@ -85,7 +85,7 @@ class Monitor:
                 if int(address) > 32:
                     raise ValueError("Camera index must be between 0 and 32")
                 target = int(address)
-                label = f"Camera {target}"
+                label = "Laptop webcam" if target == 0 else f"Camera {target}"
             else:
                 parsed = urlsplit(address)
                 if parsed.scheme not in {"rtsp", "rtsps", "http", "https"} or not parsed.hostname:
@@ -100,8 +100,10 @@ class Monitor:
                 return {"id": video["id"], "name": video["name"], "kind": "video", "loop": request.loop}, str(self.store.uploads / video["filename"])
         raise KeyError("Video not found")
 
-    def start(self, request):
+    def start(self, request, *, source_name=None):
         source, target = self.resolve_source(request)
+        if source_name is not None:
+            source["name"] = source_name
         with self.lifecycle:
             self.stop()
             with self.lock:

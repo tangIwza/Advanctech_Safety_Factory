@@ -1,5 +1,8 @@
 # AiCS · Smart Safety & PPE Monitoring
 
+**New owner or developer?** Start with [HANDOVER.md](HANDOVER.md) for installation,
+model access, camera configuration, architecture, testing, and deployment notes.
+
 FastAPI + Ultralytics YOLO backend และ React + Tailwind frontend สำหรับตรวจ PPE
 รายบุคคลและโซนห้ามเข้า ใช้โมเดลจริง `models/best.pt` จาก Kaggle และธีมของ
 `C:/Users/DELL/Desktop/SCG_New_JCMS` ที่ตรวจไฟล์ก่อนสร้าง frontend
@@ -8,8 +11,8 @@ FastAPI + Ultralytics YOLO backend และ React + Tailwind frontend สำห
 ## ใช้จาก GitHub
 
 ```powershell
-git clone https://github.com/tangIwza/Advanctech_PPE_Detection.git
-cd Advanctech_PPE_Detection
+git clone https://github.com/tangIwza/Advanctech_Safety_Factory.git
+cd Advanctech_Safety_Factory
 ```
 
 repository เผยแพร่ซอร์ส เอกสาร และ training notebook โดยไม่รวม weights,
@@ -23,14 +26,14 @@ repository เผยแพร่ซอร์ส เอกสาร และ tra
 
 ## เริ่มใช้บนเครื่องนี้
 
-โปรเจกต์มี frontend ที่ build แล้ว และได้ทดสอบด้วย Python 3.11 / CPU และ NVIDIA CUDA GPU
+สำหรับ clone ใหม่ ต้องติดตั้ง dependencies และ build frontend ตามขั้นตอนด้านล่างก่อน
 ดับเบิลคลิก **`run_backend.bat`** แล้วเปิด <http://127.0.0.1:8000>
 หยุดด้วย Ctrl+C ในหน้าต่างเซิร์ฟเวอร์
 
 หากต้องติดตั้งใหม่ ใช้ **Python 3.11 64-bit, Node.js 22.12+** และรัน:
 
 ```powershell
-cd C:\Users\DELL\Desktop\Advancetech
+cd <project-directory>
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
 cd frontend
@@ -42,7 +45,7 @@ cd ..
 
 ใช้ npm 11 ตาม lockfile; npm 10 ที่มากับเครื่องนี้เคยเกิด Arborist error ระหว่าง
 resolve dependencies จึงระบุรุ่นในคำสั่งติดตั้งไว้โดยตรง
-ไม่ต้องโหลด weights เพิ่ม โมเดลที่ใช้งานอยู่คือ `models/best.pt`
+ต้องจัดหา weights แยกต่างหากและวางไว้ที่ `models/best.pt`
 
 ## เปิดใช้ NVIDIA GPU
 
@@ -69,7 +72,7 @@ Terminal 1 จาก project root:
 Terminal 2:
 
 ```powershell
-cd C:\Users\DELL\Desktop\Advancetech\frontend
+cd frontend
 npm run dev
 ```
 
@@ -86,9 +89,10 @@ FastAPI จะเสิร์ฟ `frontend/dist` พร้อม API และ W
 
 1. หน้า **Live Monitoring** เลือกวิดีโอตัวอย่าง หรือกด Upload & play video
    รองรับ `.mp4`, `.avi`, `.mov` ที่ OpenCV/FFmpeg ถอดรหัสได้ สูงสุด 500 MB
-2. โหมด **Live camera** ใช้ดัชนีกล้อง `0` หรือ URL `rtsp://`, `rtsps://`,
-   `http://`, `https://` กด Start monitoring
-   Webcam คือกล้องบนเครื่องที่รัน backend ไม่ใช่กล้องของ browser ฝั่งผู้ชม
+2. ใน **Live camera** กด **Laptop webcam** เพื่อเปิดกล้องหมายเลข `0` บนเครื่องที่รัน backend
+   หรือกด **IP camera** เพื่อเปิด NWP 561-IP ผ่านสาย LAN ปุ่มนี้ใช้ Windows PowerShell และ ONVIF Device Manager
+   บนเครื่อง backend เพื่อขอ URL สตรีมจากกล้องที่ `192.168.1.234` หากต้องการใช้กล้องอื่น ให้เปิด
+   **Other camera** แล้วใส่หมายเลขกล้องหรือ URL แบบ RTSP/HTTP(S) และกด **Connect**
 3. เลือกโหมดวาดแล้วกด **Draw zone**:
    - **Rectangle:** คลิกและลากกรอบสี่เหลี่ยมตามปกติ
    - **Polygon / Pen:** คลิกวางจุดทีละมุม ปิดรูปด้วยการคลิกจุดแรก
