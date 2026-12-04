@@ -13,16 +13,18 @@ FastAPI + Ultralytics YOLO backend และ React + Tailwind frontend สำห
 ```powershell
 git clone https://github.com/tangIwza/Advanctech_Safety_Factory.git
 cd Advanctech_Safety_Factory
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup_windows.ps1 -PpeCheckpoint "C:\path\to\best.pt"
+.\run_backend.bat
 ```
 
-repository เผยแพร่ซอร์ส เอกสาร และ training notebook โดยไม่รวม weights,
-วิดีโออัปโหลด ฐานข้อมูล runtime หรือ credentials ตาม `.gitignore`
-ก่อนเริ่ม backend ให้นำ custom 10-class `best.pt` มาไว้ที่ `models/best.pt`
-หรือกำหนด `PPE_MODEL_PATH` ไปยังไฟล์โมเดลของคุณ
-ใช้ notebook ที่มีให้เพื่อเทรน SH17 หรือดาวน์โหลด output ของ Kaggle run ของคุณ
-แล้วนำไฟล์ `runs/train/weights/best.pt` มาใช้
-วิดีโอตัวอย่างและโซนตัวอย่างที่กล่าวถึงด้านล่างมีเฉพาะบนเครื่องต้นฉบับ
-เมื่อ clone ใหม่ให้อัปโหลดวิดีโอหรือเริ่มกล้องแล้วสร้างโซนผ่าน UI
+เปลี่ยนพาธตัวอย่างเป็นไฟล์ `best.pt` ที่ได้รับจากเจ้าของโปรเจกต์หรือจาก Kaggle
+ตามวิธีใน [HANDOVER.md](HANDOVER.md) สคริปต์จะตรวจไฟล์ ติดตั้ง dependencies
+build หน้าเว็บ และดาวน์โหลดโมเดล Truck และ Forklift จากต้นทาง
+ใส่ `-SkipVehicleModels` ถ้าต้องการเริ่มจาก PPE monitoring
+เปิด <http://127.0.0.1:8000> แล้วเริ่มกล้องหรืออัปโหลดวิดีโอเพื่อสร้างโซนชุดใหม่
+
+Git เก็บซอร์ส เอกสาร และ training notebook ส่วน checkpoint, วิดีโออัปโหลด,
+ฐานข้อมูลของหน้างาน และ credentials จัดเก็บแยกตาม `.gitignore`
 
 ## เริ่มใช้บนเครื่องนี้
 

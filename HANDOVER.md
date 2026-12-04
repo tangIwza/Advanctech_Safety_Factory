@@ -5,28 +5,26 @@ AiCS monitors video for people, personal protective equipment (PPE), and entry i
 ## What the new owner needs
 
 - Windows with Python 3.11 (64-bit), Node.js 22.12 or later, npm, and Git.
-- The custom YOLO weights, supplied separately as `models/best.pt`. Weights are intentionally excluded from Git. Retrieve `runs/train/weights/best.pt` from the Kaggle kernel `chonathuncheepsathis/advancetech-ppe`, subject to access permissions, or obtain the file from the current owner. The checkpoint metadata and expected SHA-256 are in [models/best.metadata.json](models/best.metadata.json).
+- The custom YOLO checkpoint `best.pt` from the project owner or the [Kaggle run](https://www.kaggle.com/code/chonathuncheepsathis/advancetech-ppe), subject to access permissions. The checkpoint metadata and expected SHA-256 are in [models/best.metadata.json](models/best.metadata.json).
 - An NVIDIA GPU and current driver for CUDA acceleration, or use CPU. See [GPU setup](docs/GPU_SETUP.md).
 - For the configured NWP 561-IP camera shortcut, ONVIF Device Manager installed on the backend computer, Windows PowerShell, and network access to the camera. See the camera section below.
 
 ## Install and run on Windows
 
-Open PowerShell in the directory where you want the project, then run:
+Clone the project, then replace the example path with the location of the custom checkpoint.
 
 ```powershell
 git clone https://github.com/tangIwza/Advanctech_Safety_Factory.git
 cd Advanctech_Safety_Factory
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-cd frontend
-npx --yes npm@11.6.2 ci --no-fund
-npm run build
-cd ..
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup_windows.ps1 -PpeCheckpoint "C:\path\to\best.pt"
+.\run_backend.bat
 ```
 
-Put the trained model at `models/best.pt`. For NVIDIA CUDA, run `setup_gpu.bat` from the project directory after installing dependencies. Then run `run_backend.bat` and open http://127.0.0.1:8000. Stop the server with Ctrl+C in its console. The production frontend build is served by FastAPI, so no separate frontend server is needed for normal use.
+The setup script verifies the custom checkpoint, copies it to `models/best.pt`, installs dependencies, builds the frontend and fetches the two vehicle checkpoints listed below. Omit `-PpeCheckpoint` if the exact checkpoint is already in `models/`. Add `-SkipVehicleModels` to set up PPE and restricted zones only.
 
-The model can be obtained from Kaggle with `kaggle kernels output chonathuncheepsathis/advancetech-ppe -p <output-directory>` after installing and authenticating the Kaggle CLI. Access to that kernel's output is controlled by its owner. Copy the resulting `runs/train/weights/best.pt` to `models/best.pt`.
+For NVIDIA CUDA, run `setup_gpu.bat` after setup and before starting the backend. Open <http://127.0.0.1:8000> and try **Laptop webcam** or upload a video. Stop the server with Ctrl+C in its console. FastAPI serves the built frontend.
+
+If you have access to the original Kaggle output, run `kaggle kernels output chonathuncheepsathis/advancetech-ppe -p <output-directory>` with the authenticated Kaggle CLI. Pass the downloaded `runs/train/weights/best.pt` to the setup script. To train your own checkpoint, use [ppe-training-10classes.ipynb](ppe-training-10classes.ipynb) and point `PPE_MODEL_PATH` at the resulting weights. Use the [manual setup commands](README.md#เริ่มใช้บนเครื่องนี้) when working with a different checkpoint.
 
 For frontend development, start the backend in one terminal and run `npm run dev` in `frontend` in another. Open http://127.0.0.1:5173. After frontend edits, run `npm run build` to update the files served by FastAPI.
 
@@ -52,7 +50,7 @@ Enter **Maximum speed (km/h)** to enable overspeed alerts for the vehicle class 
 
 Pathways use the PPE checkpoint for people, `models/yolo11s.pt` for trucks, and `models/forklift-yolov8s.pt` for forklifts. Set `TRUCK_MODEL_PATH` or `FORKLIFT_MODEL_PATH` to override these paths. AiCS runs the model for each class requested by an enabled pathway, using the configured confidence threshold and inference device. Mixed pathways require both vehicle models.
 
-Vehicle weights are excluded from Git. The truck model is the official Ultralytics YOLO11-S checkpoint; its SHA-256 is `85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5`. The starting forklift model is [keremberke/yolov8s-forklift-detection](https://huggingface.co/keremberke/yolov8s-forklift-detection), checkpoint `best.pt` at revision `e81851d`, SHA-256 `30b6148f970cbe78b783dc6c65d9a8f2ef96298fc9d82909f2adf1c043ab4a95`. Download the checkpoints from their respective sources and copy them to the paths above. Verify licensing before redistribution or commercial use.
+Vehicle weights are fetched from their upstream sources and checked by SHA-256. The truck model is the official Ultralytics YOLO11-S checkpoint. The starting forklift model is [keremberke/yolov8s-forklift-detection](https://huggingface.co/keremberke/yolov8s-forklift-detection) at revision `e81851d`. The following commands are for manual setup. Compare the hashes with the corresponding values in [setup_windows.ps1](setup_windows.ps1). Verify licensing before redistribution or commercial use.
 
 ```powershell
 curl.exe -L --fail -o models/yolo11s.pt https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11s.pt
