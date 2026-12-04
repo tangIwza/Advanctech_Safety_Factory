@@ -26,6 +26,13 @@ def polygon_area(points):
     return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1]))) / 2
 
 
+def is_convex_quad(points):
+    if len(points) != 4:
+        return False
+    turns = [cross(points[i], points[(i + 1) % 4], points[(i + 2) % 4]) for i in range(4)]
+    return all(turn > EPSILON for turn in turns) or all(turn < -EPSILON for turn in turns)
+
+
 def validate_polygon(points):
     if not 3 <= len(points) <= 64:
         raise ValueError("Polygon requires between 3 and 64 points")

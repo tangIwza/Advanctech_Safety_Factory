@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 @dataclass(frozen=True)
 class Settings:
     model_path: Path = ROOT / "models/best.pt"
+    truck_model_path: Path = ROOT / "models/yolo11s.pt"
+    forklift_model_path: Path = ROOT / "models/forklift-yolov8s.pt"
     data_dir: Path = ROOT / "backend/data"
     frontend_dir: Path = ROOT / "frontend/dist"
     api_token: str = field(default="", repr=False)
@@ -24,6 +26,10 @@ class Settings:
     image_size: int = 640
     device: str = "auto"
     production: bool = False
+
+    @property
+    def vehicle_model_paths(self):
+        return {"truck": self.truck_model_path, "forklift": self.forklift_model_path}
 
     @classmethod
     def from_env(cls):
@@ -53,6 +59,8 @@ class Settings:
             raise ValueError("PPE_MAX_FPS must be between 1 and 30")
         return cls(
             model_path=path("PPE_MODEL_PATH", cls.model_path),
+            truck_model_path=path("TRUCK_MODEL_PATH", cls.truck_model_path),
+            forklift_model_path=path("FORKLIFT_MODEL_PATH", cls.forklift_model_path),
             data_dir=path("PPE_DATA_DIR", cls.data_dir),
             frontend_dir=path("PPE_FRONTEND_DIR", cls.frontend_dir),
             api_token=token, allowed_origins=origins,

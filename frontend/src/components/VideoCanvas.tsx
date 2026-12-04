@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Check, Maximize2, MousePointer2, Undo2, X } from 'lucide-react';
 import { normalizedPoint, polygonBounds, polygonError, rectangle, zoneAt } from '../geometry';
 import type { ClassInfo, DisplayFrame, Point, Zone, ZoneGeometry, ZoneShape } from '../types';
+import { zoneKinds } from '../zoneKinds';
 import { Badge } from './ui';
 
 type Props = {
@@ -59,6 +60,7 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
     const packet=frame?.packet;
     const offenders=new Set(packet?.violations.map(item=>item.track_id));
     const alarmZones=new Set(packet?.violations.map(item=>item.zone_id));
+    const classColors = new Map(classes.map(item => [item.id, item.color]));
     const label=(text:string,x:number,y:number,color:string) => {
       context.font='600 11px ui-sans-serif, system-ui, sans-serif';
       const width=Math.min(w-8,context.measureText(text).width+12);
@@ -77,7 +79,7 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
     };
     for (const zone of zones) {
       const r=zone.rect;
-      const color=!zone.enabled ? '#94a3b8' : alarmZones.has(zone.id) ? '#ef4444' : zone.kind==='restricted' ? '#f59e0b' : '#3b82f6';
+      const color=!zone.enabled ? '#94a3b8' : alarmZones.has(zone.id) ? '#ef4444' : zoneKinds[zone.kind].color;
       context.globalAlpha=zone.enabled ? 1 : 0.5;
       context.fillStyle=color+(alarmZones.has(zone.id) ? '20' : '0d');
       context.strokeStyle=color; context.lineWidth=selectedId===zone.id ? 3 : 2;
@@ -92,12 +94,19 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
     context.globalAlpha=1;
     for (const item of packet?.detections || []) {
       const [x1,y1,x2,y2]=item.bbox;
-      const info=classes.find(entry=>entry.id===item.class_id);
       const bad=item.track_id!==null && offenders.has(item.track_id);
-      const color=bad ? '#ef4444' : info?.color || '#22c55e';
+      const color=bad ? '#ef4444' : classColors.get(item.class_id) || '#22c55e';
       context.strokeStyle=color; context.lineWidth=bad ? 3 : 1.5;
       context.strokeRect(x1*w,y1*h,(x2-x1)*w,(y2-y1)*h);
-      label(item.class_name+(item.track_id ? ' #'+item.track_id : '')+' '+(item.confidence*100).toFixed(0)+'%',x1*w,y1*h-20,color);
+      const kilometresPerHour = item.speed_kmh;
+      const pixelsPerSecond = item.speed_px_s;
+      let speedLabel = '';
+      if (typeof kilometresPerHour === 'number' && Number.isFinite(kilometresPerHour) && kilometresPerHour >= 0) {
+        speedLabel = ` · ~${kilometresPerHour.toFixed(1)} km/h`;
+      } else if (typeof pixelsPerSecond === 'number' && Number.isFinite(pixelsPerSecond) && pixelsPerSecond >= 0) {
+        speedLabel = ` · ${Math.round(pixelsPerSecond)} px/s`;
+      }
+      label(`${item.class_name}${speedLabel}`, x1*w, y1*h-20, color);
       if (item.track_id) { context.beginPath(); context.fillStyle=color; context.arc((x1+x2)*w/2,y2*h,3,0,Math.PI*2); context.fill(); }
     }
     const draggedRect=drag ? rectangle(drag.start,drag.end) : null;

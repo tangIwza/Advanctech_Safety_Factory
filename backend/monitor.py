@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import math
 from pathlib import Path
 import threading
 import time
@@ -11,9 +12,18 @@ import numpy as np
 
 from .config import ROOT
 from .rules import PersonTracker, evaluate_zones
+from .schemas import PATHWAY_CLASSES
 from .store import utc_now
+from .vehicle_detector import VehicleDetector
+from .vehicle_tracking import VehicleTracker
 
 logger = logging.getLogger(__name__)
+ZONE_COLORS = {
+    "restricted": (30, 160, 245),
+    "vehicle_pathway": (246, 92, 139),
+    "truck_pathway": (178, 145, 8),
+    "forklift_pathway": (246, 92, 139),
+}
 
 
 def draw_overlay(frame, detections, zones, evaluation):
@@ -24,7 +34,7 @@ def draw_overlay(frame, detections, zones, evaluation):
     for zone in zones:
         if not zone.enabled:
             continue
-        color = (68, 68, 239) if zone.id in red_zones else (30, 160, 245) if zone.kind == "restricted" else (100, 190, 30)
+        color = (68, 68, 239) if zone.id in red_zones else ZONE_COLORS.get(zone.kind, (100, 190, 30))
         r = zone.rect
         a, b = (int(r.x1*w), int(r.y1*h)), (int(r.x2*w), int(r.y2*h))
         if zone.shape == "polygon":
@@ -37,7 +47,11 @@ def draw_overlay(frame, detections, zones, evaluation):
         a, b = (int(item.bbox[0]*w), int(item.bbox[1]*h)), (int(item.bbox[2]*w), int(item.bbox[3]*h))
         color = (68, 68, 239) if item.track_id in red_people else (240, 135, 60) if item.track_id else (70, 200, 70)
         cv2.rectangle(image, a, b, color, 2)
-        label = f"{item.class_name}{' #' + str(item.track_id) if item.track_id else ''} {item.confidence:.2f}"
+        label = item.class_name
+        if item.speed_kmh is not None:
+            label += f" | ~{item.speed_kmh:.1f} km/h"
+        elif item.speed_px_s is not None:
+            label += f" | {item.speed_px_s:.0f} px/s"
         cv2.putText(image, label, (a[0]+2, max(15, a[1]-5)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
     return image
 
@@ -63,6 +77,10 @@ class Monitor:
         self.evaluation = {"violations": [], "zone_results": [], "people": []}
         self.gates = {}
         self.tracker = PersonTracker()
+        self.vehicle_tracker = VehicleTracker()
+        self.vehicle_detectors = {}
+        self.vehicle_states = {}
+        self.vehicle_zone_signatures = {}
         self.frame_id = 0
         self.frames_processed = 0
         self.fps = 0.0
@@ -112,6 +130,9 @@ class Monitor:
                 self.detections = []
                 self.evaluation = {"violations": [], "zone_results": [], "people": []}
                 self.tracker = PersonTracker()
+                self.vehicle_tracker = VehicleTracker()
+                self.vehicle_states.clear()
+                self.vehicle_zone_signatures.clear()
                 self.frames_processed = 0
                 self.position_seconds = self.duration_seconds = 0
                 self.stop_event = threading.Event()
@@ -185,25 +206,42 @@ class Monitor:
                 if not ok or frame is None:
                     if source["kind"] == "video" and source["loop"]:
                         cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                        self.tracker = PersonTracker()
-                        self._clear_gates()
+                        with self.evaluation_lock:
+                            self.tracker = PersonTracker()
+                            self.vehicle_tracker = VehicleTracker()
+                            self.vehicle_states.clear()
+                            self.vehicle_zone_signatures.clear()
+                            self._clear_gates()
                         continue
                     if source["kind"] == "video":
                         with self.lock:
                             self.state = "ended"
                         break
                     raise ValueError("Camera stream disconnected; reconnect the source")
+                capture_time = time.monotonic()
+                video_position = 0.0
+                if source["kind"] == "video":
+                    video_position = cap.get(cv2.CAP_PROP_POS_FRAMES) / fps
+                    presentation_time = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
+                    capture_time = (presentation_time if math.isfinite(presentation_time) and presentation_time > 0
+                                    else max(0.0, video_position - 1 / fps))
                 h, w = frame.shape[:2]
                 scale = min(1, 1280 / w, 960 / h)
                 if scale < 1:
                     frame = cv2.resize(frame, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
                 options = self.store.monitor_settings()
                 detections, inference_ms = self.detector.predict(frame, options.confidence)
+                vehicle_classes = {name for zone in self.store.zones(source["id"]) if zone.enabled
+                                   for name in PATHWAY_CLASSES.get(zone.kind, ())}
+                vehicles, vehicle_ms = self._predict_vehicles(vehicle_classes, frame, options.confidence)
+                inference_ms += vehicle_ms
                 if self.stop_event.is_set():
                     break
                 if self.paused.is_set():
                     continue
                 with self.evaluation_lock:
+                    self.vehicle_tracker.update(vehicles, capture_time, w, h)
+                    detections.extend(vehicles)
                     people = [item for item in detections if item.class_id in self.detector.person_ids]
                     self.tracker.update(people, time.monotonic())
                     self._evaluate(frame, detections, emit=True)
@@ -216,7 +254,7 @@ class Monitor:
                         self.frame_id += 1
                         self.frames_processed += 1
                         self.inference_ms = round(inference_ms, 1)
-                        self.position_seconds = cap.get(cv2.CAP_PROP_POS_FRAMES) / fps if source["kind"] == "video" else 0
+                        self.position_seconds = video_position
                         self.fps = round(1 / max(0.001, time.monotonic() - started), 1)
                         self.revision += 1
                 self.stop_event.wait(max(0, 1 / min(fps, self.settings.max_fps) - (time.monotonic() - started)))
@@ -244,6 +282,21 @@ class Monitor:
                 self.fps = 0
                 self.revision += 1
 
+    def _predict_vehicles(self, classes, frame, confidence):
+        detections, inference_ms = [], 0.0
+        for name in sorted(classes):
+            detector = self.vehicle_detectors.get(name)
+            if detector is None:
+                path = self.settings.vehicle_model_paths[name]
+                if not path.is_file():
+                    raise ValueError(f"Missing {name} model weights. See HANDOVER.md.")
+                detector = VehicleDetector([path], self.detector.device, vehicle_class=name)
+                self.vehicle_detectors[name] = detector
+            results, elapsed = detector.predict(frame, confidence)
+            detections.extend(results)
+            inference_ms += elapsed
+        return detections, inference_ms
+
     def _clear_gates(self):
         with self.evaluation_lock:
             for entry in self.gates.values():
@@ -256,7 +309,16 @@ class Monitor:
             return
         zones = self.store.zones(source["id"])
         options = self.store.monitor_settings()
-        evaluation = evaluate_zones(detections, zones, self.detector.person_ids, self.detector.ppe_ids, options.association_threshold)
+        signatures = {zone.id: (zone.kind, zone.shape, zone.rect.model_dump_json(),
+                               tuple((p.x, p.y) for p in zone.points or []), zone.anchor)
+                      for zone in zones if zone.enabled and zone.kind in PATHWAY_CLASSES}
+        alive = {-track_id for track_id in self.vehicle_tracker.tracks}
+        self.vehicle_states = {key: state for key, state in self.vehicle_states.items()
+                               if key[0] in signatures and key[1] in alive
+                               and self.vehicle_zone_signatures.get(key[0]) == signatures[key[0]]}
+        self.vehicle_zone_signatures = signatures
+        evaluation = evaluate_zones(detections, zones, self.detector.person_ids, self.detector.ppe_ids,
+                                    options.association_threshold, self.vehicle_states)
         if emit:
             now = time.monotonic()
             current = {}
@@ -306,7 +368,7 @@ class Monitor:
         # Lock order matches the worker: evaluation first, then public state.
         with self.evaluation_lock, self.lock:
             zones = self.store.zones(self.source["id"]) if self.source else []
-            counts = dict.fromkeys(self.detector.names.values(), 0)
+            counts = dict.fromkeys([*self.detector.names.values(), "truck", "forklift"], 0)
             for detection in self.detections:
                 counts[detection.class_name] += 1
             h, w = self.last_frame.shape[:2] if self.last_frame is not None else (0, 0)

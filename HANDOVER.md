@@ -38,6 +38,30 @@ On the original direct Ethernet setup, the laptop used `192.168.1.254/24` withou
 
 If the IP camera fails, check its power, Ethernet link and IP address, then verify ONVIF Device Manager can find it. The shortcut reports disconnected Ethernet and retries failed ONVIF lookups. The shortcut was tested on the original NWP camera; availability and timing depend on the physical connection.
 
+## Vehicle pathways
+
+In Live Monitoring, start a source and draw a rectangle or polygon. Choose **Truck pathway** or **Forklift pathway** in the zone editor. Each zone counts its selected vehicle class and records a vehicle-exit alert when a tracked vehicle of that class moves from inside to outside. Both zone types alert when a person is detected inside. Previously saved Vehicle pathway zones continue to count both classes and can be changed to a specific class in the editor.
+
+The selected zone anchor is the bounding box bottom-center or centroid. A detection on the boundary counts as inside. An exit requires an inside and an outside observation tied to the same track. A vehicle disappearing behind an obstacle can interrupt that track and cause the system to miss its exit.
+
+To estimate speed in km/h, draw a rectangle or mark the four corners of a flat rectangular section of the lane with a polygon. For a four-corner polygon, click the two corners across the lane first, then the other two in order around the perimeter. In **Speed calibration**, enter the real width and length of the marked section. The editor suggests 3.5 × 20 m for truck pathways and 3 × 10 m for forklift pathways as starting estimates. Replace those values with measurements of the area you marked. For other polygon shapes, the dimensions refer to the enclosing rectangle in the image. That gives a rough scale without correcting for perspective, while the original polygon still defines where the rule applies.
+
+AiCS maps the four image corners to a ground rectangle of those dimensions and projects each vehicle's bounding box bottom-center into it. It divides the resulting displacement in metres by the elapsed time over roughly half a second, then multiplies by 3.6. It uses video timestamps for recordings, falling back to frame index divided by source FPS, and frame arrival time for live cameras. It shows px/s when a tracked vehicle lacks an applicable ground calibration. When calibrated zones overlap, the label shows the estimate from the smallest matching area, and each zone evaluates its own limit.
+
+Enter **Maximum speed (km/h)** to enable overspeed alerts for the vehicle class assigned to that pathway. Leave it blank to show speed without overspeed alerts. The estimate depends on the marked corners, dimensions, camera position, and tracking quality. Measure and validate the lane against a known vehicle speed before using the limit operationally. Recalibrate if the camera moves or its zoom changes.
+
+Pathways use the PPE checkpoint for people, `models/yolo11s.pt` for trucks, and `models/forklift-yolov8s.pt` for forklifts. Set `TRUCK_MODEL_PATH` or `FORKLIFT_MODEL_PATH` to override these paths. AiCS runs the model for each class requested by an enabled pathway, using the configured confidence threshold and inference device. Mixed pathways require both vehicle models.
+
+Vehicle weights are excluded from Git. The truck model is the official Ultralytics YOLO11-S checkpoint; its SHA-256 is `85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5`. The starting forklift model is [keremberke/yolov8s-forklift-detection](https://huggingface.co/keremberke/yolov8s-forklift-detection), checkpoint `best.pt` at revision `e81851d`, SHA-256 `30b6148f970cbe78b783dc6c65d9a8f2ef96298fc9d82909f2adf1c043ab4a95`. Download the checkpoints from their respective sources and copy them to the paths above. Verify licensing before redistribution or commercial use.
+
+```powershell
+curl.exe -L --fail -o models/yolo11s.pt https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11s.pt
+curl.exe -L --fail -o models/forklift-yolov8s.pt https://huggingface.co/keremberke/yolov8s-forklift-detection/resolve/e81851d/best.pt
+Get-FileHash models/yolo11s.pt, models/forklift-yolov8s.pt -Algorithm SHA256
+```
+
+The forklift model is an initial checkpoint, not validated for this site's camera angles. The truck model labeled some small yard vehicles as trucks in the supplied factory footage. Evaluate with labeled examples of both vehicles and people, including distances, occlusions and lighting conditions, before relying on pathway alerts.
+
 ## Project map
 
 | Location | Purpose |

@@ -76,3 +76,29 @@ describe('interactive drawing modes',()=>{
     expect(complete).toHaveBeenCalledExactlyOnceWith({shape:'rectangle',rect:{x1:.1,y1:.1,x2:.9,y2:.9},points:null});
   });
 });
+
+it('labels detections with the class and available speed only', () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360);
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private update: () => void) {}
+    observe() { this.update(); }
+    disconnect() {}
+  });
+  const fillText = vi.fn();
+  const stub = {
+    setTransform: vi.fn(), clearRect: vi.fn(), strokeRect: vi.fn(), fillRect: vi.fn(), fillText,
+    measureText: () => ({ width: 150 }), beginPath: vi.fn(), arc: vi.fn(), fill: vi.fn(),
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(stub as unknown as CanvasRenderingContext2D);
+  const detections: Packet['detections'] = [
+    { class_id: 1000, class_name: 'truck', confidence: .9, bbox: [.1, .1, .3, .3], track_id: -1, speed_px_s: 48.7, speed_kmh: 8.27 },
+    { class_id: 1001, class_name: 'forklift', confidence: .9, bbox: [.4, .1, .6, .3], track_id: -2, speed_px_s: 0 },
+    { class_id: 1001, class_name: 'forklift', confidence: .9, bbox: [.7, .1, .9, .3], track_id: -3, speed_px_s: null },
+  ];
+  render(<VideoCanvas {...initial} frame={{ ...frame, packet: { ...frame.packet, detections } }}
+    drawing={false} onComplete={vi.fn()} />);
+  expect(fillText.mock.calls.map(([label]) => label)).toEqual([
+    'truck · ~8.3 km/h', 'forklift · 0 px/s', 'forklift',
+  ]);
+});

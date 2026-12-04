@@ -35,6 +35,78 @@ describe('dynamic zone PPE selection', () => {
     expect(save.mock.calls[0][0].kind).toBe('restricted');
     expect(save.mock.calls[0][0].required_class_ids).toEqual([]);
   });
+  it.each([
+    ['Truck pathway', 'truck_pathway', 3.5, 20],
+    ['Forklift pathway', 'forklift_pathway', 3, 10],
+  ])('saves the %s with its speed limit and estimated dimensions', async (label, kind, width, length) => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<ZoneEditor {...props} onSave={save} />);
+    expect(screen.queryByRole('button', { name: /^Vehicle pathway/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}`) }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Maximum speed (km/h)' }), { target: { value: '12.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0][0]).toMatchObject({
+      kind, required_class_ids: [],
+      max_speed_kmh: 12.5, speed_calibration: { width_m: width, length_m: length },
+    });
+  });
+  it('allows a speed limit on a concave pathway via its bounding rectangle', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const points = [{ x: .1, y: .1 }, { x: .9, y: .1 }, { x: .3, y: .3 }, { x: .1, y: .9 }];
+    render(<ZoneEditor {...props} shape="polygon" points={points} onSave={save} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Truck pathway/ }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Maximum speed (km/h)' }), { target: { value: '10' } });
+    fireEvent.click(screen.getByText(/Speed calibration/));
+    expect(screen.getByText(/uniform scale from the bounding rectangle/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0][0]).toMatchObject({
+      speed_calibration: { width_m: 3.5, length_m: 20 }, max_speed_kmh: 10, points,
+    });
+  });
+  it('clears calibration and limit when changing away from a vehicle pathway', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const zone = {
+      id: 'truck', version: 3, updated_at: '', source_id: 'source', name: 'Truck pathway',
+      kind: 'truck_pathway' as const, rect: props.rect, required_class_ids: [], anchor: 'feet' as const,
+      enabled: true, speed_calibration: { width_m: 4, length_m: 15 }, max_speed_kmh: 12,
+    };
+    render(<ZoneEditor {...props} zone={zone} onSave={save} />);
+    expect(screen.getByRole('spinbutton', { name: 'Maximum speed (km/h)' })).toHaveValue(12);
+    fireEvent.click(screen.getByRole('button', { name: /^Restricted/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0][0]).toMatchObject({ speed_calibration: null, max_speed_kmh: null });
+  });
+  it('preserves a speed limit and dimensions when redrawing a pathway', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const points = [{ x: .1, y: .1 }, { x: .9, y: .1 }, { x: .3, y: .3 }, { x: .1, y: .9 }];
+    const zone = {
+      id: 'truck', version: 3, updated_at: '', source_id: 'source', name: 'Truck pathway',
+      kind: 'truck_pathway' as const, rect: props.rect, required_class_ids: [], anchor: 'feet' as const,
+      enabled: true, speed_calibration: { width_m: 4, length_m: 15 }, max_speed_kmh: 12,
+    };
+    render(<ZoneEditor {...props} zone={zone} shape="polygon" points={points} onSave={save} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0][0]).toMatchObject({
+      speed_calibration: { width_m: 4, length_m: 15 }, max_speed_kmh: 12, points,
+    });
+  });
+  it('keeps existing mixed pathways editable', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const zone = {
+      id: 'mixed', version: 2, updated_at: '', source_id: 'source', name: 'Shared pathway',
+      kind: 'vehicle_pathway' as const, rect: props.rect, required_class_ids: [], anchor: 'feet' as const, enabled: true,
+    };
+    render(<ZoneEditor {...props} zone={zone} onSave={save} />);
+    expect(screen.getByRole('button', { name: /^Vehicle pathway/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0][0].kind).toBe('vehicle_pathway');
+    expect(save.mock.calls[0][1]).toBe(2);
+  });
   it('blocks empty PPE rules before sending them', async () => {
     const save = vi.fn();
     render(<ZoneEditor {...props} onSave={save} />);

@@ -19,7 +19,7 @@ from .detector import Detector
 from .monitor import Monitor
 from .odm_camera import ip_camera_streams
 from .rules import classify_name
-from .schemas import MonitorSettings, StartRequest, ZoneInput, ZonePatch
+from .schemas import PATHWAY_CLASSES, MonitorSettings, StartRequest, ZoneInput, ZonePatch
 from .store import ConflictError, Store
 
 logger = logging.getLogger(__name__)
@@ -120,7 +120,12 @@ def create_app(settings=None, detector_factory=Detector):
 
     @app.get("/api/classes")
     def classes():
-        return app.state.detector.info()
+        info = app.state.detector.info()
+        info["vehicle_classes"] = [
+            {"id": 1000, "name": "truck", "kind": "other", "color": "#0ea5e9"},
+            {"id": 1001, "name": "forklift", "kind": "other", "color": "#a855f7"},
+        ]
+        return info
 
     @app.get("/api/status")
     def status():
@@ -221,6 +226,11 @@ def create_app(settings=None, detector_factory=Detector):
     def validate_zone(value):
         if set(value.required_class_ids) - app.state.detector.ppe_ids:
             raise HTTPException(422, "Required classes must be wearable PPE; person and body-part classes cannot be required equipment")
+        if value.enabled:
+            missing = sorted(name for name in PATHWAY_CLASSES.get(value.kind, ())
+                             if not settings.vehicle_model_paths[name].is_file())
+            if missing:
+                raise HTTPException(422, f"Missing vehicle model weights: {', '.join(missing)}. See HANDOVER.md.")
 
     @app.post("/api/zones", status_code=201)
     def create_zone(value: ZoneInput):
@@ -234,7 +244,8 @@ def create_app(settings=None, detector_factory=Detector):
         old = app.state.store.zone(zone_id)
         changes = value.model_dump(exclude_unset=True)
         expected = changes.pop("expected_version", None)
-        if any(item is None for key, item in changes.items() if key != "points"):
+        nullable_fields = {"points", "speed_calibration", "max_speed_kmh"}
+        if any(item is None for key, item in changes.items() if key not in nullable_fields):
             raise HTTPException(422, "Zone fields cannot be null")
         try:
             merged = ZoneInput.model_validate({**old.model_dump(exclude={"id", "version", "updated_at"}), **changes})
@@ -253,7 +264,7 @@ def create_app(settings=None, detector_factory=Detector):
 
     @app.get("/api/alerts")
     def alerts(limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0),
-               kind: str | None = Query(default=None, pattern="^(intrusion|missing_ppe)$"), acknowledged: bool | None = None):
+               kind: str | None = Query(default=None, pattern="^(intrusion|missing_ppe|vehicle_exit|vehicle_overspeed)$"), acknowledged: bool | None = None):
         return app.state.store.alerts(limit, offset, kind, acknowledged)
 
     @app.post("/api/alerts/{alert_id}/acknowledge")
@@ -270,10 +281,12 @@ def create_app(settings=None, detector_factory=Detector):
     def export_alerts():
         output = io.StringIO(newline="")
         writer = csv.writer(output)
-        writer.writerow(["time_utc", "type", "zone", "source", "track_id", "missing_ppe", "acknowledged_at", "closed_at"])
+        writer.writerow(["time_utc", "type", "zone", "source", "track_id", "missing_ppe", "acknowledged_at",
+                         "closed_at", "vehicle_class", "speed_kmh", "max_speed_kmh"])
         for row in app.state.store.alerts(limit=settings.max_alerts)["items"]:
-            values = [row["created_at"], row["kind"], row["zone_name"], row["source_name"], row["track_id"],
-                      ", ".join(row["missing_classes"]), row["acknowledged_at"] or "", row["resolved_at"] or ""]
+            values = [row["created_at"], row["kind"], row["zone_name"], row["source_name"], abs(row["track_id"]),
+                      ", ".join(row["missing_classes"]), row["acknowledged_at"] or "", row["resolved_at"] or "",
+                      row.get("vehicle_class", ""), row.get("speed_kmh", ""), row.get("max_speed_kmh", "")]
             writer.writerow(["'" + value if isinstance(value, str) and value.startswith(("=", "+", "-", "@")) else value for value in values])
         return Response("\ufeff" + output.getvalue(), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": 'attachment; filename="safety-alerts.csv"'})

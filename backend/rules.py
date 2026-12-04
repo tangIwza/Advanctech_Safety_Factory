@@ -3,8 +3,9 @@
 from dataclasses import dataclass
 import math
 
-from .schemas import Zone
-from .geometry import point_in_polygon
+from .schemas import PATHWAY_CLASSES, Zone
+from .geometry import point_in_polygon, polygon_area
+from .speed_calibration import VehicleMotion, estimate_kmh
 
 PERSON_NAMES = {"person", "people", "human", "pedestrian", "worker"}
 BODY_PARTS = {"ear", "face", "foot", "feet", "hands", "hand", "head"}
@@ -28,10 +29,18 @@ class Detection:
     confidence: float
     bbox: tuple[float, float, float, float]
     track_id: int | None = None
+    speed_px_s: float | None = None
+    motion: VehicleMotion | None = None
+    speed_kmh: float | None = None
 
     def public(self):
-        return {"class_id": self.class_id, "class_name": self.class_name,
-                "confidence": round(self.confidence, 4), "bbox": list(self.bbox), "track_id": self.track_id}
+        value = {"class_id": self.class_id, "class_name": self.class_name,
+                 "confidence": round(self.confidence, 4), "bbox": list(self.bbox), "track_id": self.track_id}
+        if self.speed_px_s is not None:
+            value["speed_px_s"] = round(self.speed_px_s, 1)
+        if self.speed_kmh is not None:
+            value["speed_kmh"] = self.speed_kmh
+        return value
 
 
 def area(box):
@@ -50,15 +59,18 @@ def iou(a, b):
 class PersonTracker:
     """Short-lived one-to-one IoU tracks for alert deduplication, not identity."""
 
-    def __init__(self):
+    def __init__(self, *, class_aware=False):
         self.tracks = {}
         self.next_id = 1
+        self.class_aware = class_aware
 
     def update(self, people, now):
         self.tracks = {key: value for key, value in self.tracks.items() if now - value[1] <= 2.0}
         candidates = []
         for index, person in enumerate(people):
-            for track_id, (box, _) in self.tracks.items():
+            for track_id, (box, _, class_id) in self.tracks.items():
+                if self.class_aware and person.class_id != class_id:
+                    continue
                 overlap = iou(person.bbox, box)
                 if overlap >= 0.2:
                     candidates.append((overlap, index, track_id))
@@ -72,7 +84,7 @@ class PersonTracker:
             if index not in assigned_people:
                 person.track_id = self.next_id
                 self.next_id += 1
-            self.tracks[person.track_id] = (person.bbox, now)
+            self.tracks[person.track_id] = (person.bbox, now, person.class_id)
 
 
 def associate_ppe(people, equipment, threshold=0.5):
@@ -96,21 +108,84 @@ def associate_ppe(people, equipment, threshold=0.5):
     return assigned
 
 
+def box_anchor(box, anchor="feet"):
+    x1, y1, x2, y2 = box
+    return (x1 + x2) / 2, y2 if anchor == "feet" else (y1 + y2) / 2
+
+
 def inside(person, zone):
-    x1, y1, x2, y2 = person.bbox
-    point = ((x1 + x2) / 2, y2 if zone.anchor == "feet" else (y1 + y2) / 2)
+    return point_inside(box_anchor(person.bbox, zone.anchor), zone)
+
+
+def point_inside(point, zone):
     rect = zone.rect
     if not (rect.x1 <= point[0] <= rect.x2 and rect.y1 <= point[1] <= rect.y2):
         return False
     return zone.shape == "rectangle" or point_in_polygon(point, [(vertex.x, vertex.y) for vertex in zone.points])
 
 
-def evaluate_zones(detections, zones: list[Zone], person_ids, ppe_ids, threshold=0.5):
+def evaluate_zones(detections, zones: list[Zone], person_ids, ppe_ids, threshold=0.5, vehicle_states=None):
     people = [item for item in detections if item.class_id in person_ids]
     equipment = [item for item in detections if item.class_id in ppe_ids]
     assigned = associate_ppe(people, equipment, threshold)
     violations, zone_results = [], []
+    displayed_speed_areas = {}
+    for item in detections:
+        item.speed_kmh = None
     for zone in zones:
+        if zone.kind in PATHWAY_CLASSES:
+            classes = PATHWAY_CLASSES[zone.kind]
+            vehicles = [item for item in detections if item.class_name in classes and item.track_id is not None]
+            people_inside = [person for person in people if zone.enabled and inside(person, zone)]
+            vehicle_inside = [vehicle for vehicle in vehicles if zone.enabled and inside(vehicle, zone)]
+            offenders = []
+            for person in people_inside:
+                offenders.append(person.track_id)
+                violations.append({"zone_id": zone.id, "zone_name": zone.name, "source_id": zone.source_id,
+                                   "track_id": person.track_id, "kind": "intrusion", "missing_class_ids": [],
+                                   "person_bbox": list(person.bbox)})
+            calibration = zone.speed_calibration
+            if calibration is not None and vehicle_inside:
+                corners = zone.ground_corners()
+                area_in_frame = polygon_area(corners)
+                for vehicle in vehicle_inside:
+                    if vehicle.motion is None:
+                        continue
+                    if not (point_inside(vehicle.motion.start, zone) and point_inside(vehicle.motion.end, zone)):
+                        continue
+                    speed = estimate_kmh(vehicle.motion, corners, calibration.width_m, calibration.length_m)
+                    if speed is None:
+                        continue
+                    # Prefer the more local calibration for the label in overlapping zones.
+                    if area_in_frame < displayed_speed_areas.get(vehicle.track_id, math.inf):
+                        displayed_speed_areas[vehicle.track_id] = area_in_frame
+                        vehicle.speed_kmh = speed
+                    if zone.max_speed_kmh is not None and speed > zone.max_speed_kmh:
+                        offenders.append(vehicle.track_id)
+                        violations.append({
+                            "zone_id": zone.id, "zone_name": zone.name, "source_id": zone.source_id,
+                            "track_id": vehicle.track_id, "kind": "vehicle_overspeed",
+                            "vehicle_class": vehicle.class_name, "missing_class_ids": [],
+                            "person_bbox": list(vehicle.bbox), "speed_kmh": speed,
+                            "max_speed_kmh": zone.max_speed_kmh,
+                        })
+            if vehicle_states is not None and zone.enabled:
+                for vehicle in vehicles:
+                    key = (zone.id, vehicle.track_id)
+                    is_inside = inside(vehicle, zone)
+                    previous = vehicle_states.get(key)
+                    if is_inside:
+                        vehicle_states[key] = "inside"
+                    elif previous in {"inside", "exited"}:
+                        vehicle_states[key] = "exited"
+                        offenders.append(vehicle.track_id)
+                        violations.append({"zone_id": zone.id, "zone_name": zone.name, "source_id": zone.source_id,
+                                           "track_id": vehicle.track_id, "kind": "vehicle_exit",
+                                           "vehicle_class": vehicle.class_name, "missing_class_ids": [],
+                                           "person_bbox": list(vehicle.bbox)})
+            zone_results.append({"zone_id": zone.id, "occupancy": len(vehicle_inside),
+                                 "violation_count": len(offenders), "violating_track_ids": offenders})
+            continue
         occupants = [person for person in people if zone.enabled and inside(person, zone)]
         offenders = []
         for person in occupants:

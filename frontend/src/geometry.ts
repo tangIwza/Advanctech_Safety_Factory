@@ -44,6 +44,12 @@ export function polygonError(points: Point[]): string | null {
   return null;
 }
 
+export function isConvexQuadrilateral(points: Point[]) {
+  if (points.length !== 4 || polygonError(points)) return false;
+  const turns = points.map((point, index) => cross(point, points[(index + 1) % 4], points[(index + 2) % 4]));
+  return turns.every(turn => turn > epsilon) || turns.every(turn => turn < -epsilon);
+}
+
 export function pointInPolygon(point: Point, points: Point[]) {
   let inside=false;
   for (let i=0;i<points.length;i++) {

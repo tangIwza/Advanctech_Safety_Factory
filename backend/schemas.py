@@ -1,6 +1,13 @@
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from .geometry import validate_polygon
+from .geometry import is_convex_quad, validate_polygon
+
+PATHWAY_CLASSES = {
+    "vehicle_pathway": frozenset({"truck", "forklift"}),
+    "truck_pathway": frozenset({"truck"}),
+    "forklift_pathway": frozenset({"forklift"}),
+}
+ZoneKind = Literal["ppe", "restricted", "vehicle_pathway", "truck_pathway", "forklift_pathway"]
 
 
 class StrictModel(BaseModel):
@@ -25,16 +32,31 @@ class Point(StrictModel):
     y: float = Field(ge=0, le=1)
 
 
+class SpeedCalibration(StrictModel):
+    width_m: float = Field(ge=0.1, le=1000)
+    length_m: float = Field(ge=0.1, le=1000)
+
+
 class ZoneInput(StrictModel):
     source_id: str = Field(min_length=1, max_length=120)
     name: str = Field(min_length=1, max_length=80)
-    kind: Literal["ppe", "restricted"]
+    kind: ZoneKind
     shape: Literal["rectangle", "polygon"] = "rectangle"
     rect: Rect | None = None
     points: list[Point] | None = Field(default=None, min_length=3, max_length=64)
     required_class_ids: list[int] = Field(default_factory=list, max_length=20)
     anchor: Literal["feet", "centroid"] = "feet"
     enabled: bool = True
+    speed_calibration: SpeedCalibration | None = None
+    max_speed_kmh: float | None = Field(default=None, gt=0, le=200)
+
+    def ground_corners(self):
+        if self.points is not None:
+            corners = tuple((point.x, point.y) for point in self.points)
+            if is_convex_quad(corners):
+                return corners
+        rect = self.rect
+        return ((rect.x1, rect.y1), (rect.x2, rect.y1), (rect.x2, rect.y2), (rect.x1, rect.y2))
 
     @model_validator(mode="after")
     def meaningful(self):
@@ -53,8 +75,13 @@ class ZoneInput(StrictModel):
             raise ValueError("Required PPE classes must be unique")
         if self.kind == "ppe" and not self.required_class_ids:
             raise ValueError("Select at least one required PPE class")
-        if self.kind == "restricted" and self.required_class_ids:
-            raise ValueError("Restricted zones do not have PPE requirements")
+        if self.kind != "ppe" and self.required_class_ids:
+            raise ValueError("Only PPE zones have PPE requirements")
+        if self.speed_calibration is not None:
+            if self.kind not in PATHWAY_CLASSES:
+                raise ValueError("Speed calibration is only available on vehicle pathways")
+        if self.max_speed_kmh is not None and self.speed_calibration is None:
+            raise ValueError("Set the pathway calibration before setting a maximum speed")
         return self
 
 
@@ -66,13 +93,15 @@ class Zone(ZoneInput):
 
 class ZonePatch(StrictModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
-    kind: Literal["ppe", "restricted"] | None = None
+    kind: ZoneKind | None = None
     rect: Rect | None = None
     shape: Literal["rectangle", "polygon"] | None = None
     points: list[Point] | None = Field(default=None, min_length=3, max_length=64)
     required_class_ids: list[int] | None = Field(default=None, max_length=20)
     anchor: Literal["feet", "centroid"] | None = None
     enabled: bool | None = None
+    speed_calibration: SpeedCalibration | None = None
+    max_speed_kmh: float | None = Field(default=None, gt=0, le=200)
     expected_version: int | None = Field(default=None, ge=1)
 
 
