@@ -12,7 +12,7 @@ export default function ZoneList({ zones, results, classes, selected, onSelect, 
     const alarm = zone.enabled && !!result?.violation_count;
     const { label, icon: Icon, iconClass, ruleLabel, vehicle } = zoneKinds[zone.kind];
     const occupancy = result?.occupancy ?? 0;
-    const occupantLabel = vehicle && (occupancy === 1 ? vehicle.singular : vehicle.plural);
+    const occupantLabel = zone.kind === 'fire_smoke' ? (occupancy === 1 ? 'detection' : 'detections') : vehicle && (occupancy === 1 ? vehicle.singular : vehicle.plural);
     return <article key={zone.id} className={`rounded-lg border p-3 transition-colors ${alarm ? 'border-red-200 bg-red-50/40' : selected === zone.id ? 'border-blue-300 bg-blue-50/30' : 'border-gray-200 bg-slate-50/50'} ${!zone.enabled ? 'opacity-60' : ''}`}>
       <div className="flex gap-2 items-start"><button className="min-w-0 text-left flex-1 flex items-start gap-2" onClick={() => onSelect(zone)}><Icon size={16} className={`${iconClass} mt-0.5 shrink-0`} /><span className="min-w-0"><strong className="block text-xs text-gray-800 truncate">{zone.name}</strong><span className="text-[10px] text-gray-500">{label} · {zone.shape === 'polygon' ? 'Polygon · ' + zone.points?.length + ' pts' : 'Rectangle'}</span></span></button><button role="switch" aria-checked={zone.enabled} aria-label={`${zone.enabled ? 'Disable' : 'Enable'} zone ${zone.name}`} onClick={() => onToggle(zone)} className={`w-8 h-[18px] rounded-full p-0.5 transition-colors shrink-0 ${zone.enabled ? 'bg-blue-900' : 'bg-gray-300'}`}><span className={`block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${zone.enabled ? 'translate-x-3.5' : ''}`} /></button></div>
       <div className="flex flex-wrap gap-1 mt-3">

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import time
@@ -9,6 +10,9 @@ import torch
 
 from .rules import Detection, classify_name
 from .devices import resolve_device
+from .person_detector import PersonDetector
+
+logger = logging.getLogger(__name__)
 
 
 class Detector:
@@ -35,6 +39,13 @@ class Detector:
         self.settings = settings
         self.device = resolve_device(settings.device)
         self.device_name = torch.cuda.get_device_name(self.device) if self.device.type == "cuda" else "CPU"
+        self.person_detector = None
+        if settings.person_model_path.is_file():
+            person_id = min(self.person_ids)
+            self.person_detector = PersonDetector(settings.person_model_path, self.device, settings.image_size,
+                                                  person_id, self.names[person_id])
+        else:
+            logger.warning("Person model %s is missing; using the PPE checkpoint for people", settings.person_model_path)
         self.sha256 = hashlib.sha256(settings.model_path.read_bytes()).hexdigest()
         self.training = None
         sidecar = settings.model_path.with_suffix(".metadata.json")
@@ -53,6 +64,8 @@ class Detector:
             "classes": [{"id": key, "name": name, "kind": classify_name(name), "color": palette[key % len(palette)]}
                         for key, name in self.names.items()],
             "person_class_ids": sorted(self.person_ids), "ppe_class_ids": sorted(self.ppe_ids),
+            "person_model": {"model_name": self.settings.person_model_path.name,
+                             "loaded": self.person_detector is not None},
             "training": self.training,
         }
 
@@ -67,6 +80,9 @@ class Detector:
                 x1, y1, x2, y2, score, class_id = row[:6]
                 class_id = int(class_id)
                 box = (max(0, x1 / width), max(0, y1 / height), min(1, x2 / width), min(1, y2 / height))
-                if class_id in self.names and box[2] > box[0] and box[3] > box[1]:
+                if class_id in self.names and not (self.person_detector and class_id in self.person_ids) and box[2] > box[0] and box[3] > box[1]:
                     detections.append(Detection(class_id, self.names[class_id], float(score), box))
+        if self.person_detector:
+            people, _ = self.person_detector.predict(frame, confidence)
+            detections.extend(people)
         return detections, (time.perf_counter() - start) * 1000

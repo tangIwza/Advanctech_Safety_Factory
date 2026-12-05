@@ -7,7 +7,7 @@ PATHWAY_CLASSES = {
     "truck_pathway": frozenset({"truck"}),
     "forklift_pathway": frozenset({"forklift"}),
 }
-ZoneKind = Literal["ppe", "restricted", "vehicle_pathway", "truck_pathway", "forklift_pathway"]
+ZoneKind = Literal["ppe", "restricted", "vehicle_pathway", "truck_pathway", "forklift_pathway", "fire_smoke"]
 
 
 class StrictModel(BaseModel):
@@ -122,5 +122,6 @@ class StartRequest(StrictModel):
 
 class MonitorSettings(StrictModel):
     confidence: float = Field(default=0.25, ge=0.05, le=0.95)
+    smoke_confidence: float = Field(default=0.35, ge=0.35, le=0.95)
     association_threshold: float = Field(default=0.5, ge=0.2, le=0.95)
     resolve_after_seconds: float = Field(default=1.5, ge=0.2, le=10)

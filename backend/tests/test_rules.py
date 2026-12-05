@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from backend.monitor import Monitor
+from backend.monitor import Monitor, display_detections
 from backend.rules import Detection, PersonTracker, associate_ppe, classify_name, evaluate_zones, inside
 from backend.schemas import Rect, Zone, ZoneInput
 from backend.store import Store
@@ -29,6 +29,33 @@ def test_ppe_outside_person_cannot_satisfy_rule():
     items = example_detections()[:2] + [Detection(6, "helmet", .9, (.43,.01,.55,.08))]
     result = evaluate_zones(items, [make_zone(required_class_ids=[6])], {0}, {6,9})
     assert len(result["violations"]) == 2
+
+
+def test_shoe_display_requires_overlap_with_a_detected_person():
+    person = Detection(0, "person", .9, (.6, .1, .9, .9), 1)
+    machine = Detection(7, "shoes", .8, (.05, .65, .1, .72))
+    shoe = Detection(7, "shoes", .8, (.7, .82, .8, .9))
+    helmet = Detection(6, "helmet", .8, (.01, .01, .05, .05))
+    assert display_detections([person, machine, shoe, helmet], {0}, .5) == [person, shoe, helmet]
+    assert display_detections([machine, shoe], {0}, .5) == []
+    low_confidence_person = Detection(0, "person", .3, (.04, .6, .12, .8), 2)
+    assert machine not in display_detections([low_confidence_person, machine], {0}, .5)
+
+
+def test_shoe_display_does_not_change_ppe_evaluation():
+    person = Detection(0, "person", .9, (.6, .1, .9, .9), 1)
+    machine = Detection(7, "shoes", .8, (.05, .65, .1, .72))
+    shoe = Detection(7, "shoes", .8, (.7, .82, .8, .9))
+    zone = make_zone(required_class_ids=[7])
+    for detections in ([person, machine], [person, machine, shoe]):
+        displayed = display_detections(detections, {0}, .5)
+        assert evaluate_zones(detections, [zone], {0}, {7}) == evaluate_zones(displayed, [zone], {0}, {7})
+    # A weak person can still be evaluated with the raw shoe detection even
+    # though the display omits that shoe: display filtering is not rule input.
+    weak_person = Detection(0, "person", .3, (.6, .1, .9, .9), 2)
+    raw = [weak_person, shoe]
+    assert shoe not in display_detections(raw, {0}, .5)
+    assert evaluate_zones(raw, [zone], {0}, {7})["people"][0]["present_class_ids"] == [7]
 
 
 def test_a_ppe_box_has_only_one_owner_even_for_overlapping_people():

@@ -61,6 +61,7 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
     const offenders=new Set(packet?.violations.map(item=>item.track_id));
     const alarmZones=new Set(packet?.violations.map(item=>item.zone_id));
     const classColors = new Map(classes.map(item => [item.id, item.color]));
+    const personIds = new Set(classes.filter(item => item.kind === 'person').map(item => item.id));
     const label=(text:string,x:number,y:number,color:string) => {
       context.font='600 11px ui-sans-serif, system-ui, sans-serif';
       const width=Math.min(w-8,context.measureText(text).width+12);
@@ -81,7 +82,7 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
       const r=zone.rect;
       const color=!zone.enabled ? '#94a3b8' : alarmZones.has(zone.id) ? '#ef4444' : zoneKinds[zone.kind].color;
       context.globalAlpha=zone.enabled ? 1 : 0.5;
-      context.fillStyle=color+(alarmZones.has(zone.id) ? '20' : '0d');
+      context.fillStyle=color+(zone.kind === 'fire_smoke' ? '00' : alarmZones.has(zone.id) ? '20' : '0d');
       context.strokeStyle=color; context.lineWidth=selectedId===zone.id ? 3 : 2;
       context.setLineDash(zone.enabled ? [] : [5,4]);
       shapePath(zone); context.fill(); context.stroke(); context.setLineDash([]);
@@ -95,7 +96,7 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
     for (const item of packet?.detections || []) {
       const [x1,y1,x2,y2]=item.bbox;
       const bad=item.track_id!==null && offenders.has(item.track_id);
-      const color=bad ? '#ef4444' : classColors.get(item.class_id) || '#22c55e';
+      const color=item.class_id === 2000 ? '#ea580c' : item.class_id === 2001 ? '#1d91e1' : bad ? '#ef4444' : classColors.get(item.class_id) || '#22c55e';
       context.strokeStyle=color; context.lineWidth=bad ? 3 : 1.5;
       context.strokeRect(x1*w,y1*h,(x2-x1)*w,(y2-y1)*h);
       const kilometresPerHour = item.speed_kmh;
@@ -106,7 +107,7 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
       } else if (typeof pixelsPerSecond === 'number' && Number.isFinite(pixelsPerSecond) && pixelsPerSecond >= 0) {
         speedLabel = ` · ${Math.round(pixelsPerSecond)} px/s`;
       }
-      label(`${item.class_name}${speedLabel}`, x1*w, y1*h-20, color);
+      label(`${item.class_name}${item.class_id >= 2000 || personIds.has(item.class_id) ? ` ${(item.confidence * 100).toFixed(0)}%` : ''}${speedLabel}`, x1*w, y1*h-20, color);
       if (item.track_id) { context.beginPath(); context.fillStyle=color; context.arc((x1+x2)*w/2,y2*h,3,0,Math.PI*2); context.fill(); }
     }
     const draggedRect=drag ? rectangle(drag.start,drag.end) : null;
@@ -167,6 +168,7 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
         }}
         onPointerCancel={()=>setDrag(null)} />
     </div>
+    <p className="border-t border-slate-700 px-4 py-2 text-[10px] text-slate-300">Shoe boxes are shown when linked to a detected person. A missing box does not confirm missing shoes. Person proximity to fire or smoke is estimated from the image, not measured distance.</p>
     {drawing && <div className="border-t border-slate-700 px-4 py-3 bg-slate-900 text-slate-200 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs leading-relaxed"><p className="font-semibold text-white">{drawingMode==='polygon' ? 'Polygon / Pen · '+vertices.length+'/64 points' : 'Rectangle · click and drag'}</p><p className="text-[10px] text-slate-400 mt-1">{drawingMode==='polygon' ? 'Click each corner. Click the first point or Finish to close. Enter: finish · Backspace: undo · Esc: cancel' : 'Drag from one corner to the opposite corner. Esc: cancel'}</p></div>

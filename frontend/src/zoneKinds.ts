@@ -1,4 +1,4 @@
-import { Ban, Forklift, ShieldCheck, Truck, type LucideIcon } from 'lucide-react';
+import { Ban, Flame, Forklift, ShieldCheck, Truck, type LucideIcon } from 'lucide-react';
 import type { ZoneKind } from './types';
 
 type ZoneKindDetails = {
@@ -13,6 +13,11 @@ type ZoneKindDetails = {
 };
 
 export const zoneKinds: Record<ZoneKind, ZoneKindDetails> = {
+  fire_smoke: {
+    label: 'Fire & smoke', icon: Flame, color: '#ea580c',
+    iconClass: 'text-orange-700', selectedClass: 'border-orange-500 bg-orange-50',
+    ruleLabel: 'Fire, smoke & nearby people', subtitle: 'Detect fire, smoke and people nearby (image-based estimate)',
+  },
   ppe: {
     label: 'PPE compliance', icon: ShieldCheck, color: '#3b82f6',
     iconClass: 'text-blue-900', selectedClass: 'border-blue-900 bg-blue-50',
@@ -40,4 +45,4 @@ export const zoneKinds: Record<ZoneKind, ZoneKindDetails> = {
   },
 };
 
-export const newZoneKinds: ZoneKind[] = ['ppe', 'restricted', 'truck_pathway', 'forklift_pathway'];
+export const newZoneKinds: ZoneKind[] = ['ppe', 'restricted', 'truck_pathway', 'forklift_pathway', 'fire_smoke'];

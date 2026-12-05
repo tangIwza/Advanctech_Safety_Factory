@@ -125,6 +125,13 @@ def create_app(settings=None, detector_factory=Detector):
             {"id": 1000, "name": "truck", "kind": "other", "color": "#0ea5e9"},
             {"id": 1001, "name": "forklift", "kind": "other", "color": "#a855f7"},
         ]
+        info["fire_classes"] = [
+            {"id": 2000, "name": "fire", "kind": "other", "color": "#ea580c"},
+            {"id": 2001, "name": "smoke", "kind": "other", "color": "#1d91e1"},
+        ]
+        info["fire_model"] = {"model_name": settings.fire_model_path.name,
+                              "available": settings.fire_model_path.is_file(),
+                              "loaded": app.state.monitor.fire_detector is not None}
         return info
 
     @app.get("/api/status")
@@ -227,6 +234,8 @@ def create_app(settings=None, detector_factory=Detector):
         if set(value.required_class_ids) - app.state.detector.ppe_ids:
             raise HTTPException(422, "Required classes must be wearable PPE; person and body-part classes cannot be required equipment")
         if value.enabled:
+            if value.kind == "fire_smoke" and not settings.fire_model_path.is_file():
+                raise HTTPException(422, "Missing fire and smoke model weights. See docs/FIRE_SMOKE.md.")
             missing = sorted(name for name in PATHWAY_CLASSES.get(value.kind, ())
                              if not settings.vehicle_model_paths[name].is_file())
             if missing:
@@ -264,7 +273,7 @@ def create_app(settings=None, detector_factory=Detector):
 
     @app.get("/api/alerts")
     def alerts(limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0),
-               kind: str | None = Query(default=None, pattern="^(intrusion|missing_ppe|vehicle_exit|vehicle_overspeed)$"), acknowledged: bool | None = None):
+               kind: str | None = Query(default=None, pattern="^(intrusion|missing_ppe|vehicle_exit|vehicle_overspeed|fire_detected|smoke_detected|person_near_fire|person_near_smoke)$"), acknowledged: bool | None = None):
         return app.state.store.alerts(limit, offset, kind, acknowledged)
 
     @app.post("/api/alerts/{alert_id}/acknowledge")

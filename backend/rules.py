@@ -133,6 +133,19 @@ def evaluate_zones(detections, zones: list[Zone], person_ids, ppe_ids, threshold
     for item in detections:
         item.speed_kmh = None
     for zone in zones:
+        if zone.kind == "fire_smoke":
+            hazards = [item for item in detections if item.class_id in {2000, 2001}
+                       and item.track_id is not None and zone.enabled
+                       and point_inside(box_anchor(item.bbox, "centroid"), zone)]
+            for item in hazards:
+                violations.append({"zone_id": zone.id, "zone_name": zone.name, "source_id": zone.source_id,
+                                   "track_id": item.track_id, "kind": item.class_name + "_detected",
+                                   "missing_class_ids": [], "person_bbox": list(item.bbox),
+                                   "confidence": round(item.confidence, 4)})
+            zone_results.append({"zone_id": zone.id, "occupancy": len(hazards),
+                                 "violation_count": len(hazards),
+                                 "violating_track_ids": [item.track_id for item in hazards]})
+            continue
         if zone.kind in PATHWAY_CLASSES:
             classes = PATHWAY_CLASSES[zone.kind]
             vehicles = [item for item in detections if item.class_name in classes and item.track_id is not None]

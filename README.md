@@ -1,5 +1,24 @@
 # AiCS · Smart Safety & PPE Monitoring
 
+## คลิป CCTV สำหรับทดสอบ
+
+ดาวน์โหลดคลิป PPE, ไฟ/ควัน, forklift และคนเดินได้จาก
+[Google Drive ของโปรเจกต์](https://drive.google.com/drive/folders/17b1nY5JS2-yTVcnMT7MbA6XdclLn1lww?usp=sharing)
+โดยใช้บัญชีที่มีสิทธิ์เข้าถึง คำอธิบายแต่ละคลิป วิธีทดสอบความเร็วทางตรง/ทางโค้ง
+คนเดินข้ามถนน ผลที่ทดสอบ และสิ่งที่เพิ่มใน branch อยู่ใน
+[docs/CCTV_CLIPS_TH.md](docs/CCTV_CLIPS_TH.md)
+
+## macOS
+
+From the project root, create a Python virtual environment, install
+`backend/requirements-dev.txt`, and run `npm ci && npm run build` in `frontend/`.
+Place the 10-class PPE checkpoint in `models/best.pt`; see the GitHub Releases
+`ppe-checkpoint-v1` ZIP and verify its hash against `models/best.metadata.json`.
+Install the vehicle checkpoints as described in [HANDOVER.md](HANDOVER.md).
+Then run `./run_mac.command` and open <http://127.0.0.1:8000/>. Keep the terminal
+open while using the app; Ctrl+C stops the server. On a fresh clone, see
+[fire/smoke setup](docs/FIRE_SMOKE.md) for the separate fire checkpoint.
+
 **New owner or developer?** Start with [HANDOVER.md](HANDOVER.md) for installation,
 model access, camera configuration, architecture, testing, and deployment notes.
 
@@ -117,6 +136,12 @@ FastAPI จะเสิร์ฟ `frontend/dist` พร้อม API และ W
 
 ## โมเดลและการจับคู่ PPE
 
+หากมี `models/yolo11s.pt` ระบบใช้โมเดลนี้ตรวจคน และใช้ `models/best.pt` ตรวจ PPE
+โดยคง class ID ของคนเดิมไว้ เพื่อให้การนับคน โซน และการจับคู่ PPE ใช้กรอบคนจาก
+โมเดลตรวจคนตัวเดียวกัน ตั้ง `PPE_PERSON_MODEL_PATH` เพื่อเลือกไฟล์ตรวจคนอื่นที่มี
+class `person` ได้ หากไม่มีไฟล์ ระบบกลับไปใช้การตรวจคนจาก `best.pt` และแสดง
+สถานะ fallback ในแถบโมเดล การเพิ่มโมเดลทำให้ประมวลผลช้าลงและยังตรวจผิดได้
+
 โหลด `YOLO(settings.model_path)` หนึ่งครั้งใน lifespan และ warm up ก่อน readiness
 อ่าน `model.names` จริงผ่าน `GET /api/classes`; UI ไม่ hard-code หมายเลข PPE
 ชื่อ person/human/worker ถูกจัดเป็นคน ชื่ออุปกรณ์ที่รู้จักถูกจัดเป็น wearable PPE
@@ -140,6 +165,10 @@ FastAPI จะเสิร์ฟ `frontend/dist` พร้อม API และ W
 - คนอยู่ในโซนเมื่อจุดอ้างอิงอยู่ภายในรูปทรงจริงที่มีพิกัด normalized `[0, 1]`
 - จับคู่ PPE ด้วย `intersection(person, PPE) / area(PPE)` ค่าเริ่มต้น 0.5
   เลือกเจ้าของที่เหมาะที่สุดเพียงคนเดียวต่อกล่อง PPE
+- เพื่อช่วยลดกรอบรองเท้าที่โมเดลจับผิดบนฉาก แสดงและนับ `shoes` เฉพาะกล่องที่
+  ซ้อนทับคนถึงเกณฑ์จับคู่ข้างต้นและคนมี confidence อย่างน้อย 0.40; ผลดิบยังใช้
+  ประเมินกฎตามเดิม รองเท้าอาจถูกซ่อนหากตรวจไม่พบคน คนมี confidence ต่ำ หรือกรอบ
+  คนไม่ครอบรองเท้า และการซ้อนทับไม่ได้รับประกันว่าจับถูก
 - ตรวจ required PPE แยกต่อคน; PPE ของคนอื่นไม่เติมรายการที่ขาดให้คนข้าง ๆ
 - ขาดอุปกรณ์อย่างน้อยหนึ่งชนิด หรือเข้าพื้นที่ห้ามเข้า จะสร้าง event ทันที
   และทำกรอบคน/โซนเป็นสีแดง
@@ -247,6 +276,7 @@ health check ใช้ `/health`; กล้องของ site ต้องเ�
 | Environment | Default |
 | --- | --- |
 | `PPE_MODEL_PATH` | `models/best.pt` |
+| `PPE_PERSON_MODEL_PATH` | `models/yolo11s.pt` (หากไม่มีจะใช้คนจาก `best.pt`) |
 | `PPE_DATA_DIR` | `backend/data` |
 | `PPE_FRONTEND_DIR` | `frontend/dist` |
 | `PPE_DEVICE` | `auto` (เลือก CUDA GPU 0 หากพร้อม; บังคับได้ด้วย `0` หรือ `cpu`) |

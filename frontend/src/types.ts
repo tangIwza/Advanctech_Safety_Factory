@@ -3,15 +3,15 @@ export type Point = { x: number; y: number };
 export type ZoneShape = 'rectangle' | 'polygon';
 export type ZoneGeometry = { shape: ZoneShape; rect: Rect; points: Point[] | null };
 export type ClassInfo = { id: number; name: string; kind: 'person' | 'ppe' | 'body_part' | 'other'; color: string };
-export type ModelInfo = { model_name: string; sha256: string; device: string; device_name?: string; class_count: number; classes: ClassInfo[]; vehicle_classes?: ClassInfo[]; person_class_ids: number[]; ppe_class_ids: number[]; training: null | { recorded_training_epochs: number; target_epochs: number; best_validation: Record<string, string> } };
-export type ZoneKind = 'ppe' | 'restricted' | 'vehicle_pathway' | 'truck_pathway' | 'forklift_pathway';
+export type ModelInfo = { model_name: string; sha256: string; device: string; device_name?: string; class_count: number; classes: ClassInfo[]; vehicle_classes?: ClassInfo[]; fire_classes?: ClassInfo[]; fire_model?: { model_name: string; available: boolean; loaded: boolean }; person_model?: { model_name: string; loaded: boolean }; person_class_ids: number[]; ppe_class_ids: number[]; training: null | { recorded_training_epochs: number; target_epochs: number; best_validation: Record<string, string> } };
+export type ZoneKind = 'ppe' | 'restricted' | 'vehicle_pathway' | 'truck_pathway' | 'forklift_pathway' | 'fire_smoke';
 export type SpeedCalibration = { width_m: number; length_m: number };
 export type ZoneInput = { source_id: string; name: string; kind: ZoneKind; rect: Rect; shape?: ZoneShape; points?: Point[] | null; required_class_ids: number[]; anchor: 'feet' | 'centroid'; enabled: boolean; speed_calibration?: SpeedCalibration | null; max_speed_kmh?: number | null };
 export type Zone = ZoneInput & { id: string; version: number; updated_at: string };
 export type VideoSource = { id: string; name: string; size: number; sample: boolean };
 export type SourceRef = { id: string; name: string; kind: 'video' | 'camera'; loop: boolean };
 export type Detection = { class_id: number; class_name: string; confidence: number; bbox: [number, number, number, number]; track_id: number | null; speed_px_s?: number | null; speed_kmh?: number | null };
-export type Violation = { zone_id: string; zone_name: string; source_id: string; track_id: number; kind: 'intrusion' | 'missing_ppe' | 'vehicle_exit' | 'vehicle_overspeed'; vehicle_class?: string; missing_class_ids: number[]; person_bbox: number[]; speed_kmh?: number; max_speed_kmh?: number };
+export type Violation = { zone_id: string; zone_name: string; source_id: string; track_id: number; kind: 'intrusion' | 'missing_ppe' | 'vehicle_exit' | 'vehicle_overspeed' | 'fire_detected' | 'smoke_detected' | 'person_near_fire' | 'person_near_smoke'; vehicle_class?: string; missing_class_ids: number[]; person_bbox: number[]; confidence?: number; person_confidence?: number; hazard_confidence?: number; hazard_bbox?: number[]; proximity_ratio?: number; speed_kmh?: number; max_speed_kmh?: number };
 export type Alert = Violation & { id: string; created_at: string; source_name: string; missing_classes: string[]; acknowledged_at: string | null; resolved_at: string | null; resolution_reason?: string; snapshot_url: string | null };
 export type ZoneResult = { zone_id: string; occupancy: number; violation_count: number; violating_track_ids: number[] };
 export type Packet = {
@@ -22,6 +22,6 @@ export type Packet = {
   zones: Zone[]; zone_results: ZoneResult[]; violations: Violation[]; active_alert_count: number; alerts: Alert[];
 };
 export type DisplayFrame = { url: string; packet: Packet };
-export type MonitorSettings = { confidence: number; association_threshold: number; resolve_after_seconds: number; max_upload_mb: number; max_zones: number; retention_days: number; authentication_enabled: boolean };
+export type MonitorSettings = { confidence: number; smoke_confidence: number; association_threshold: number; resolve_after_seconds: number; max_upload_mb: number; max_zones: number; retention_days: number; authentication_enabled: boolean };
 export type Page = 'monitor' | 'zones' | 'alerts' | 'model' | 'settings';
 export type Toast = { id: number; message: string; kind: 'success' | 'error' | 'alert' };
