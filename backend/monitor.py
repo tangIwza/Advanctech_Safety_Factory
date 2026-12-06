@@ -11,11 +11,12 @@ import cv2
 import numpy as np
 
 from .config import ROOT
-from .rules import PersonTracker, evaluate_zones
+from .rules import PersonTracker, area, evaluate_zones, intersection
 from .schemas import PATHWAY_CLASSES
 from .store import utc_now
 from .vehicle_detector import VehicleDetector
 from .vehicle_tracking import VehicleTracker
+from .fire_detector import FireSmokeDetector
 
 logger = logging.getLogger(__name__)
 ZONE_COLORS = {
@@ -23,7 +24,57 @@ ZONE_COLORS = {
     "vehicle_pathway": (246, 92, 139),
     "truck_pathway": (178, 145, 8),
     "forklift_pathway": (246, 92, 139),
+    "fire_smoke": (20, 110, 240),
 }
+
+# Process recorded fire/smoke sources at a stable rate in video time. If the
+# machine cannot keep up, slow playback rather than skip additional evidence.
+FIRE_VIDEO_SAMPLE_FPS = 5.0
+FIRE_HIGH_CONFIDENCE = 0.50
+SHOE_DISPLAY_PERSON_CONFIDENCE = 0.40
+# Image-space heuristic, not a calibrated distance in metres.
+NEAR_HAZARD_PERSON_CONFIDENCE = 0.55
+NEAR_HAZARD_MAX_PERSON_HEIGHTS = 0.75
+NEAR_HAZARD_CONFIRM_FRAMES = 2
+
+
+def fire_video_skips(source_fps, carry):
+    sample_fps = min(source_fps, FIRE_VIDEO_SAMPLE_FPS)
+    carry += max(0.0, source_fps / sample_fps - 1)
+    skip = int(carry)
+    return skip, carry - skip
+
+
+def display_detections(detections, person_ids, association_threshold):
+    """Only display shoe boxes that could be associated with a detected person.
+
+    Keep the original detections for rule evaluation. A missed person can also
+    cause a real shoe to be hidden, so absence from the display is not proof.
+    """
+    people = [item for item in detections
+              if item.class_id in person_ids and item.confidence >= SHOE_DISPLAY_PERSON_CONFIDENCE]
+    displayed = []
+    for item in detections:
+        name = item.class_name.lower().strip().replace('_', '-').replace(' ', '-')
+        if name in {'shoes', 'safety-shoes'}:
+            item_area = area(item.bbox)
+            if item_area <= 0 or not any(
+                intersection(item.bbox, person.bbox) / item_area >= association_threshold
+                for person in people
+            ):
+                continue
+        displayed.append(item)
+    return displayed
+
+
+def person_hazard_gap(person_box, hazard_box, width, height):
+    """Shortest image-space box gap in units of the person's box height."""
+    person_height = (person_box[3] - person_box[1]) * height
+    if width <= 0 or height <= 0 or person_height <= 0:
+        return math.inf
+    dx = max(0.0, person_box[0] - hazard_box[2], hazard_box[0] - person_box[2]) * width
+    dy = max(0.0, person_box[1] - hazard_box[3], hazard_box[1] - person_box[3]) * height
+    return math.hypot(dx, dy) / person_height
 
 
 def draw_overlay(frame, detections, zones, evaluation):
@@ -45,9 +96,11 @@ def draw_overlay(frame, detections, zones, evaluation):
         cv2.putText(image, zone.name.encode("ascii", "replace").decode()[:35], (a[0]+4, min(h-8, a[1]+20)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
     for item in detections:
         a, b = (int(item.bbox[0]*w), int(item.bbox[1]*h)), (int(item.bbox[2]*w), int(item.bbox[3]*h))
-        color = (68, 68, 239) if item.track_id in red_people else (240, 135, 60) if item.track_id else (70, 200, 70)
+        color = ((0, 100, 240) if item.class_name == "fire" else (225, 145, 30)) if item.class_id in {2000, 2001} else ((68, 68, 239) if item.track_id in red_people else (240, 135, 60) if item.track_id else (70, 200, 70))
         cv2.rectangle(image, a, b, color, 2)
         label = item.class_name
+        if item.class_id in {2000, 2001}:
+            label += f" {item.confidence:.0%}"
         if item.speed_kmh is not None:
             label += f" | ~{item.speed_kmh:.1f} km/h"
         elif item.speed_px_s is not None:
@@ -78,6 +131,11 @@ class Monitor:
         self.gates = {}
         self.tracker = PersonTracker()
         self.vehicle_tracker = VehicleTracker()
+        self.fire_tracker = PersonTracker(class_aware=True)
+        self.fire_detector = None
+        self.fire_confirmations = {}
+        self.fire_high_confirmations = {}
+        self.proximity_confirmations = {}
         self.vehicle_detectors = {}
         self.vehicle_states = {}
         self.vehicle_zone_signatures = {}
@@ -131,6 +189,10 @@ class Monitor:
                 self.evaluation = {"violations": [], "zone_results": [], "people": []}
                 self.tracker = PersonTracker()
                 self.vehicle_tracker = VehicleTracker()
+                self.fire_tracker = PersonTracker(class_aware=True)
+                self.fire_confirmations.clear()
+                self.fire_high_confirmations.clear()
+                self.proximity_confirmations.clear()
                 self.vehicle_states.clear()
                 self.vehicle_zone_signatures.clear()
                 self.frames_processed = 0
@@ -198,6 +260,7 @@ class Monitor:
                 self.revision += 1
             self.ready_event.set()
             skip_fraction = 0.0
+            fire_skip_fraction = 0.0
             while not self.stop_event.is_set():
                 if self.paused.wait(0) and not self.stop_event.wait(0.05):
                     continue
@@ -209,6 +272,9 @@ class Monitor:
                         with self.evaluation_lock:
                             self.tracker = PersonTracker()
                             self.vehicle_tracker = VehicleTracker()
+                            self.fire_tracker = PersonTracker(class_aware=True)
+                            self.fire_confirmations.clear()
+                            self.fire_high_confirmations.clear()
                             self.vehicle_states.clear()
                             self.vehicle_zone_signatures.clear()
                             self._clear_gates()
@@ -235,6 +301,14 @@ class Monitor:
                                    for name in PATHWAY_CLASSES.get(zone.kind, ())}
                 vehicles, vehicle_ms = self._predict_vehicles(vehicle_classes, frame, options.confidence)
                 inference_ms += vehicle_ms
+                fire_zones = any(zone.enabled and zone.kind == "fire_smoke" for zone in self.store.zones(source["id"]))
+                hazards = []
+                if fire_zones:
+                    if self.fire_detector is None:
+                        self.fire_detector = FireSmokeDetector(self.settings.fire_model_path, self.detector.device,
+                                                               self.settings.image_size)
+                    hazards, fire_ms = self.fire_detector.predict(frame, options.confidence, options.smoke_confidence)
+                    inference_ms += fire_ms
                 if self.stop_event.is_set():
                     break
                 if self.paused.is_set():
@@ -242,9 +316,13 @@ class Monitor:
                 with self.evaluation_lock:
                     self.vehicle_tracker.update(vehicles, capture_time, w, h)
                     detections.extend(vehicles)
+                    self.fire_tracker.update(hazards, time.monotonic())
+                    for hazard in hazards:
+                        hazard.track_id += 1000000
+                    detections.extend(hazards)
                     people = [item for item in detections if item.class_id in self.detector.person_ids]
                     self.tracker.update(people, time.monotonic())
-                    self._evaluate(frame, detections, emit=True)
+                    self._evaluate(frame, detections, emit=True, advance_fire=True)
                     success, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 82])
                     if not success:
                         raise ValueError("Unable to encode video frame")
@@ -257,11 +335,15 @@ class Monitor:
                         self.position_seconds = video_position
                         self.fps = round(1 / max(0.001, time.monotonic() - started), 1)
                         self.revision += 1
-                self.stop_event.wait(max(0, 1 / min(fps, self.settings.max_fps) - (time.monotonic() - started)))
+                playback_fps = min(fps, FIRE_VIDEO_SAMPLE_FPS) if source["kind"] == "video" and fire_zones else min(fps, self.settings.max_fps)
+                self.stop_event.wait(max(0, 1 / playback_fps - (time.monotonic() - started)))
                 if source["kind"] == "video":
-                    skip_fraction += max(0, (time.monotonic() - started) * fps - 1)
-                    skip = min(120, int(skip_fraction))
-                    skip_fraction -= skip
+                    if fire_zones:
+                        skip, fire_skip_fraction = fire_video_skips(fps, fire_skip_fraction)
+                    else:
+                        skip_fraction += max(0, (time.monotonic() - started) * fps - 1)
+                        skip = min(120, int(skip_fraction))
+                        skip_fraction -= skip
                     for _ in range(skip):
                         if not cap.grab():
                             break
@@ -299,11 +381,14 @@ class Monitor:
 
     def _clear_gates(self):
         with self.evaluation_lock:
+            self.fire_confirmations.clear()
+            self.fire_high_confirmations.clear()
+            self.proximity_confirmations.clear()
             for entry in self.gates.values():
                 self.store.resolve(entry["id"], "monitoring_stopped")
             self.gates.clear()
 
-    def _evaluate(self, frame, detections, emit):
+    def _evaluate(self, frame, detections, emit, advance_fire=False):
         source = self.source
         if not source:
             return
@@ -319,6 +404,55 @@ class Monitor:
         self.vehicle_zone_signatures = signatures
         evaluation = evaluate_zones(detections, zones, self.detector.person_ids, self.detector.ppe_ids,
                                     options.association_threshold, self.vehicle_states)
+        versions = {zone.id: zone.version for zone in zones if zone.enabled and zone.kind == "fire_smoke"}
+        fire_items = [item for item in evaluation["violations"] if item["kind"] in {"fire_detected", "smoke_detected"}]
+        fire_keys = {(item["zone_id"], versions[item["zone_id"]], item["track_id"], item["kind"]) for item in fire_items}
+        high_fire_keys = {(item["zone_id"], versions[item["zone_id"]], item["track_id"], item["kind"])
+                          for item in fire_items if item["kind"] == "fire_detected"
+                          and item["confidence"] >= FIRE_HIGH_CONFIDENCE}
+        if advance_fire:
+            self.fire_confirmations = {key: self.fire_confirmations.get(key, 0) + 1 for key in fire_keys}
+            self.fire_high_confirmations = {key: self.fire_high_confirmations.get(key, 0) + 1 for key in high_fire_keys}
+        else:
+            self.fire_confirmations = {key: count for key, count in self.fire_confirmations.items() if key in fire_keys}
+            self.fire_high_confirmations = {key: count for key, count in self.fire_high_confirmations.items() if key in high_fire_keys}
+        evaluation["violations"] = [item for item in evaluation["violations"]
+            if item["kind"] not in {"fire_detected", "smoke_detected"} or
+            self.fire_confirmations.get((item["zone_id"], versions[item["zone_id"]], item["track_id"], item["kind"]), 0) >= 3 or
+            self.fire_high_confirmations.get((item["zone_id"], versions[item["zone_id"]], item["track_id"], item["kind"]), 0) >= 2]
+        # Only confirmed hazards can produce a proximity event. Treat people
+        # and hazards as image-space boxes, not a calibrated real-world range.
+        h, w = frame.shape[:2]
+        people = [item for item in detections if item.class_id in self.detector.person_ids
+                  and item.track_id is not None and item.confidence >= NEAR_HAZARD_PERSON_CONFIDENCE]
+        candidates = {}
+        for hazard in evaluation["violations"]:
+            if hazard["kind"] not in {"fire_detected", "smoke_detected"}:
+                continue
+            hazard_name = "fire" if hazard["kind"] == "fire_detected" else "smoke"
+            for person in people:
+                gap = person_hazard_gap(person.bbox, hazard["person_bbox"], w, h)
+                if gap > NEAR_HAZARD_MAX_PERSON_HEIGHTS:
+                    continue
+                key = (hazard["zone_id"], versions[hazard["zone_id"]], person.track_id, hazard_name)
+                candidate = {"zone_id": hazard["zone_id"], "zone_name": hazard["zone_name"],
+                             "source_id": hazard["source_id"], "track_id": person.track_id,
+                             "kind": "person_near_" + hazard_name, "missing_class_ids": [],
+                             "person_bbox": list(person.bbox), "hazard_bbox": hazard["person_bbox"],
+                             "hazard_track_id": hazard["track_id"], "hazard_confidence": hazard["confidence"],
+                             "person_confidence": round(person.confidence, 4), "proximity_ratio": round(gap, 3)}
+                if key not in candidates or gap < candidates[key][0]:
+                    candidates[key] = (gap, candidate)
+        if advance_fire:
+            self.proximity_confirmations = {key: self.proximity_confirmations.get(key, 0) + 1 for key in candidates}
+        else:
+            self.proximity_confirmations = {key: count for key, count in self.proximity_confirmations.items() if key in candidates}
+        evaluation["violations"].extend(candidate for key, (_, candidate) in candidates.items()
+                                        if self.proximity_confirmations.get(key, 0) >= NEAR_HAZARD_CONFIRM_FRAMES)
+        for result in evaluation["zone_results"]:
+            if result["zone_id"] in versions:
+                confirmed = [item["track_id"] for item in evaluation["violations"] if item["zone_id"] == result["zone_id"]]
+                result["violation_count"], result["violating_track_ids"] = len(confirmed), confirmed
         if emit:
             now = time.monotonic()
             current = {}
@@ -329,7 +463,8 @@ class Monitor:
             snapshot = None
             if newcomers:
                 snapshot = uuid.uuid4().hex + '.jpg'
-                annotated = draw_overlay(frame, detections, zones, evaluation)
+                shown = display_detections(detections, self.detector.person_ids, options.association_threshold)
+                annotated = draw_overlay(frame, shown, zones, evaluation)
                 ok, buffer = cv2.imencode('.jpg', annotated, [cv2.IMWRITE_JPEG_QUALITY, 85])
                 if ok:
                     (self.store.snapshots / snapshot).write_bytes(buffer.tobytes())
@@ -368,8 +503,10 @@ class Monitor:
         # Lock order matches the worker: evaluation first, then public state.
         with self.evaluation_lock, self.lock:
             zones = self.store.zones(self.source["id"]) if self.source else []
-            counts = dict.fromkeys([*self.detector.names.values(), "truck", "forklift"], 0)
-            for detection in self.detections:
+            shown = display_detections(self.detections, self.detector.person_ids,
+                                       self.store.monitor_settings().association_threshold)
+            counts = dict.fromkeys([*self.detector.names.values(), "truck", "forklift", "fire", "smoke"], 0)
+            for detection in shown:
                 counts[detection.class_name] += 1
             h, w = self.last_frame.shape[:2] if self.last_frame is not None else (0, 0)
             packet = {
@@ -379,7 +516,7 @@ class Monitor:
                 "source": self.source, "fps": self.fps, "inference_ms": self.inference_ms,
                 "frames_processed": self.frames_processed, "position_seconds": self.position_seconds,
                 "duration_seconds": self.duration_seconds, "counts": counts,
-                "detections": [item.public() for item in self.detections],
+                "detections": [item.public() for item in shown],
                 "zones": [zone.model_dump(mode="json") for zone in zones],
                 **self.evaluation, "active_alert_count": len(self.gates),
                 "alerts": self.store.alerts(limit=50)["items"],

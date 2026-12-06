@@ -42,3 +42,9 @@ describe('vehicle alerts', () => {
     expect(screen.queryByText(/km\/h/)).not.toBeInTheDocument();
   });
 });
+
+it('shows a separate alert when a person is near smoke', () => {
+  renderAlert({ ...event, kind: 'person_near_smoke', track_id: 3 });
+  expect(screen.getByText('Person near smoke')).toBeInTheDocument();
+  expect(screen.getByText(/Person #3/)).toBeInTheDocument();
+});
