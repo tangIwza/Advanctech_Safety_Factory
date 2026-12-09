@@ -10,6 +10,7 @@ import uuid
 import cv2
 import numpy as np
 
+from .adam import ClipSignal
 from .config import ROOT
 from .rules import PersonTracker, area, evaluate_zones, intersection
 from .schemas import PATHWAY_CLASSES
@@ -115,6 +116,7 @@ class Monitor:
     def __init__(self, settings, detector, store):
         self.settings, self.detector, self.store = settings, detector, store
         self.lock = threading.RLock()
+        self.clip_signal = ClipSignal()
         self.lifecycle = threading.RLock()
         self.evaluation_lock = threading.RLock()
         self.stop_event = threading.Event()
@@ -183,6 +185,7 @@ class Monitor:
         with self.lifecycle:
             self.stop()
             with self.lock:
+                self.clip_signal.reset()
                 self.source, self.state, self.error = source, "opening", None
                 self.jpeg, self.last_frame = None, None
                 self.detections = []
@@ -231,6 +234,7 @@ class Monitor:
         with self.lock:
             if self.state not in {"running", "paused"}:
                 raise ValueError("No running source")
+            self.clip_signal.reset()
             self.paused.set() if value else self.paused.clear()
             self.state = "paused" if value else "running"
             self.revision += 1
@@ -268,6 +272,8 @@ class Monitor:
                 ok, frame = cap.read()
                 if not ok or frame is None:
                     if source["kind"] == "video" and source["loop"]:
+                        with self.lock:
+                            self.clip_signal.reset()
                         cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                         with self.evaluation_lock:
                             self.tracker = PersonTracker()
@@ -485,6 +491,12 @@ class Monitor:
                 self.store.prune()
         with self.lock:
             self.evaluation = evaluation
+            if advance_fire and source["kind"] == "video" and not self.stop_event.is_set() and not self.paused.is_set():
+                pathways = {z.id for z in zones if z.enabled and "forklift" in PATHWAY_CLASSES.get(z.kind, ())}
+                if pathways or versions:
+                    self.clip_signal.frame(evaluation["violations"], pathways, time.monotonic())
+                else:
+                    self.clip_signal.reset()
 
     def refresh(self, rules_changed=False):
         with self.evaluation_lock:

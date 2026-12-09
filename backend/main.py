@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import ValidationError
 
+from .adam import follow_clip, register_adam
 from .config import Settings
 from .detector import Detector
 from .monitor import Monitor
@@ -69,12 +70,17 @@ def create_app(settings=None, detector_factory=Detector):
         monitor = Monitor(settings, detector, store)
         app.state.detector, app.state.store, app.state.monitor = detector, store, monitor
         app.state.clients = set()
+        stopping = asyncio.Event()
+        signals = asyncio.create_task(follow_clip(monitor, adam_owner, stopping))
         try:
             yield
         finally:
+            stopping.set()
+            await signals
             await asyncio.to_thread(monitor.stop)
 
     app = FastAPI(title="Smart Safety & PPE Monitoring", version="1.0.0", lifespan=lifespan)
+    adam_owner = register_adam(app, settings)
     app.state.settings = settings
     app.add_middleware(UploadLimitMiddleware, limit=settings.max_upload_bytes)
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.allowed_origins),

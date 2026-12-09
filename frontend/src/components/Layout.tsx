@@ -4,13 +4,13 @@ import type { ModelInfo, Page } from '../types';
 
 const titles: Record<Page, [string, string]> = {
   monitor: ['Safety Monitoring', 'Live Monitoring'], zones: ['Safety Rules', 'Detection Zones'],
-  alerts: ['Event Management', 'Alert History'], model: ['System', 'AI Model'], settings: ['System', 'Settings']
+  alerts: ['Event Management', 'Alert History'], adam: ['System', 'ADAM-6050'], model: ['System', 'AI Model'], settings: ['System', 'Settings']
 };
 const groups = [
   { name: 'Safety Monitoring', items: [{ page: 'monitor' as Page, name: 'Live Monitoring', icon: Activity }] },
   { name: 'Safety Rules', items: [{ page: 'zones' as Page, name: 'Detection Zones', icon: Square }] },
   { name: 'Event Management', items: [{ page: 'alerts' as Page, name: 'Alert History', icon: Bell }] },
-  { name: 'System', items: [{ page: 'model' as Page, name: 'AI Model', icon: Cpu }, { page: 'settings' as Page, name: 'Settings', icon: Settings }] }
+  { name: 'System', items: [{ page: 'model' as Page, name: 'AI Model', icon: Cpu }, { page: 'adam' as Page, name: 'ADAM-6050', icon: Activity }, { page: 'settings' as Page, name: 'Settings', icon: Settings }] }
 ];
 
 export default function Layout({ page, onNavigate, dark, onTheme, connected, model, unacknowledged, children }: {

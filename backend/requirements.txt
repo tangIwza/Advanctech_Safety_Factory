@@ -9,3 +9,4 @@ opencv-python==4.11.0.86
 numpy==1.26.4
 torch==2.2.2
 torchvision==0.17.2
+pymodbus==3.11.4

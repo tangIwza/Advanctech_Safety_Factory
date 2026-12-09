@@ -23,5 +23,5 @@ export type Packet = {
 };
 export type DisplayFrame = { url: string; packet: Packet };
 export type MonitorSettings = { confidence: number; smoke_confidence: number; association_threshold: number; resolve_after_seconds: number; max_upload_mb: number; max_zones: number; retention_days: number; authentication_enabled: boolean };
-export type Page = 'monitor' | 'zones' | 'alerts' | 'model' | 'settings';
+export type Page = 'monitor' | 'zones' | 'alerts' | 'model' | 'adam' | 'settings';
 export type Toast = { id: number; message: string; kind: 'success' | 'error' | 'alert' };
