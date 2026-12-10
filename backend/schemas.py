@@ -41,6 +41,7 @@ class ZoneInput(StrictModel):
     source_id: str = Field(min_length=1, max_length=120)
     name: str = Field(min_length=1, max_length=80)
     kind: ZoneKind
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     shape: Literal["rectangle", "polygon"] = "rectangle"
     rect: Rect | None = None
     points: list[Point] | None = Field(default=None, min_length=3, max_length=64)
@@ -94,6 +95,7 @@ class Zone(ZoneInput):
 class ZonePatch(StrictModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     kind: ZoneKind | None = None
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     rect: Rect | None = None
     shape: Literal["rectangle", "polygon"] | None = None
     points: list[Point] | None = Field(default=None, min_length=3, max_length=64)
@@ -109,14 +111,17 @@ class StartRequest(StrictModel):
     kind: Literal["camera", "video"]
     address: str | None = Field(default=None, max_length=2048)
     video_id: str | None = Field(default=None, max_length=100)
+    video_ids: list[str] | None = Field(default=None, min_length=1, max_length=100)
     loop: bool = False
 
     @model_validator(mode="after")
     def source(self):
-        if self.kind == "camera" and (not self.address or self.video_id):
+        if self.kind == "camera" and (not self.address or self.video_id or self.video_ids):
             raise ValueError("Camera mode requires an address and no video_id")
-        if self.kind == "video" and (not self.video_id or self.address):
-            raise ValueError("Video mode requires video_id and no camera address")
+        if self.kind == "video" and (self.address or bool(self.video_id) == bool(self.video_ids)):
+            raise ValueError("Video mode requires either video_id or video_ids and no camera address")
+        if self.video_ids and (len(set(self.video_ids)) != len(self.video_ids) or any(not value or len(value) > 100 for value in self.video_ids)):
+            raise ValueError("Video IDs must be unique and non-empty")
         return self
 
 

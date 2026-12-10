@@ -10,6 +10,7 @@ type Props = { sourceId: string; zone?: Zone; rect: Rect; shape?: ZoneShape; poi
 export default function ZoneEditor({ sourceId, zone, rect, shape=zone?.shape || 'rectangle', points=zone?.points || null, classes, onSave, onClose }: Props) {
   const [name, setName] = useState(zone?.name || 'New safety zone');
   const [kind, setKind] = useState<ZoneKind>(zone?.kind || 'ppe');
+  const [color, setColor] = useState<string | null>(zone?.color ?? null);
   const [anchor, setAnchor] = useState<'feet' | 'centroid'>(zone?.anchor || 'feet');
   const [required, setRequired] = useState(zone?.required_class_ids || classes.filter(item => item.name === 'helmet' || item.name === 'safety-vest').map(item => item.id));
   const [coordinates, setCoordinates] = useState(rect);
@@ -56,7 +57,7 @@ export default function ZoneEditor({ sourceId, zone, rect, shape=zone?.shape || 
       setBusy(true);
       try {
         await onSave({
-          source_id: sourceId, name: name.trim(), kind, shape,
+          source_id: sourceId, name: name.trim(), kind, color, shape,
           points: shape === 'polygon' ? vertices : null,
           rect: shape === 'polygon' ? polygonBounds(vertices) : coordinates,
           required_class_ids: kind === 'ppe' ? required : [],
@@ -82,7 +83,8 @@ export default function ZoneEditor({ sourceId, zone, rect, shape=zone?.shape || 
           })}
         </div>
       </fieldset>
-      {kind === 'ppe' ? <fieldset><legend className="field-label">Required PPE on each person</legend><div className="grid grid-cols-2 gap-2">{wearable.map(item => <label key={item.id} className={`flex items-center gap-2 rounded-lg border p-2.5 cursor-pointer text-xs ${required.includes(item.id) ? 'bg-blue-50 border-blue-200 text-blue-900' : 'border-gray-200 text-gray-600'}`}><input type="checkbox" className="accent-blue-900" checked={required.includes(item.id)} onChange={e => setRequired(previous => e.target.checked ? [...previous, item.id] : previous.filter(id => id !== item.id))} /><span>{item.name}</span></label>)}</div><p className="text-[11px] text-gray-500 mt-2 leading-relaxed">PPE is matched to each person's body. Body-part classes such as foot are not equipment.</p></fieldset> : kind === 'restricted' ? <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 leading-relaxed">Any person whose selected anchor point enters this zone triggers an intrusion alert, regardless of PPE.</div> : null}
+      <div><label className="field-label" htmlFor="zone-color">Zone color</label><div className="flex items-center gap-3"><input id="zone-color" type="color" className="h-10 w-14 cursor-pointer rounded border border-gray-200 p-1" value={color ?? zoneKinds[kind].color} onChange={event => setColor(event.target.value)} /><span className="text-xs font-mono text-gray-600">{(color ?? zoneKinds[kind].color).toUpperCase()}</span><button type="button" className="btn-secondary" disabled={color === null} onClick={() => setColor(null)}>Use default</button></div><p className="help-text mt-1">Choose any color. Active alerts are highlighted in red.</p></div>
+      {kind === 'ppe' ? <fieldset><legend className="field-label">Required PPE on each person</legend><div className="grid grid-cols-2 gap-2">{wearable.map(item => <label key={item.id} className={`flex items-center gap-2 rounded-lg border p-2.5 cursor-pointer text-xs ${required.includes(item.id) ? 'bg-blue-50 border-blue-200 text-blue-900' : 'border-gray-200 text-gray-600'}`}><input type="checkbox" className="accent-blue-900" checked={required.includes(item.id)} onChange={e => setRequired(previous => e.target.checked ? [...previous, item.id] : previous.filter(id => id !== item.id))} /><span>{item.name}</span></label>)}</div><p className="text-[11px] text-gray-500 mt-2 leading-relaxed">PPE is matched to each person's body. Body-part classes such as foot are not equipment.</p><p className="text-[11px] text-amber-700 mt-2 leading-relaxed">ADAM orange light and Alarm 1 activate after missing PPE is detected continuously for 8 seconds. Visual alerts appear immediately; the alarm can be muted in Input source.</p></fieldset> : kind === 'restricted' ? <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 leading-relaxed">Any person whose selected anchor point enters this zone triggers an intrusion alert, regardless of PPE.</div> : null}
       {vehicle && <fieldset className="space-y-3">
         <legend className="field-label">Vehicle speed</legend>
         <div>

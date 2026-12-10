@@ -1,5 +1,6 @@
 import subprocess
 from unittest.mock import Mock
+from xml.etree import ElementTree
 
 import pytest
 
@@ -34,3 +35,24 @@ def test_lookup_reports_failed_stage(monkeypatch, code, calls, detail):
     with pytest.raises(RuntimeError, match=detail):
         odm_camera._resolve_streams(["test-helper"])
     assert run.call_count == calls
+
+
+def test_portable_onvif_resolves_local_stream_and_rejects_external(monkeypatch):
+    replies = [
+        '<root><Media><XAddr>http://192.168.1.234:16161/onvif/Media</XAddr></Media></root>',
+        '<root><Profiles token="main&amp;1"/><Profiles token="secondary"/></root>',
+        '<root><Uri>rtsp://192.168.1.234/main</Uri></root>',
+        '<root><Uri>rtsp://another-host/stream</Uri></root>',
+    ]
+    request = Mock(side_effect=[ElementTree.fromstring(item) for item in replies])
+    monkeypatch.setattr(odm_camera, '_onvif_request', request)
+    assert odm_camera._resolve_onvif_streams() == ['rtsp://192.168.1.234/main']
+    assert 'main&amp;1' in request.call_args_list[2].args[1]
+
+
+def test_portable_onvif_rejects_media_service_on_other_host(monkeypatch):
+    request = Mock(return_value=ElementTree.fromstring('<root><Media><XAddr>http://other-host/Media</XAddr></Media></root>'))
+    monkeypatch.setattr(odm_camera, '_onvif_request', request)
+    with pytest.raises(RuntimeError, match='media service'):
+        odm_camera._resolve_onvif_streams()
+    assert request.call_count == 1

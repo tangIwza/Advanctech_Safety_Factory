@@ -86,7 +86,8 @@ def draw_overlay(frame, detections, zones, evaluation):
     for zone in zones:
         if not zone.enabled:
             continue
-        color = (68, 68, 239) if zone.id in red_zones else ZONE_COLORS.get(zone.kind, (100, 190, 30))
+        custom = tuple(int(zone.color[i:i+2], 16) for i in (5, 3, 1)) if zone.color else None
+        color = (68, 68, 239) if zone.id in red_zones else custom or ZONE_COLORS.get(zone.kind, (100, 190, 30))
         r = zone.rect
         a, b = (int(r.x1*w), int(r.y1*h)), (int(r.x2*w), int(r.y2*h))
         if zone.shape == "polygon":
@@ -126,6 +127,7 @@ class Monitor:
         self.state = "idle"
         self.error = None
         self.source = None
+        self.playlist = None
         self.jpeg = None
         self.last_frame = None
         self.detections = []
@@ -179,7 +181,12 @@ class Monitor:
         raise KeyError("Video not found")
 
     def start(self, request, *, source_name=None):
-        source, target = self.resolve_source(request)
+        if request.kind == "video":
+            ids = request.video_ids or [request.video_id]
+            playlist = [self.resolve_source(request.model_copy(update={"video_id": video_id, "video_ids": None})) for video_id in ids]
+        else:
+            playlist = [self.resolve_source(request)]
+        source, target = playlist[0]
         if source_name is not None:
             source["name"] = source_name
         with self.lifecycle:
@@ -187,6 +194,7 @@ class Monitor:
             with self.lock:
                 self.clip_signal.reset()
                 self.source, self.state, self.error = source, "opening", None
+                self.playlist = {"video_ids": [item[0]["id"] for item in playlist], "index": 0, "loop": request.loop} if request.kind == "video" else None
                 self.jpeg, self.last_frame = None, None
                 self.detections = []
                 self.evaluation = {"violations": [], "zone_results": [], "people": []}
@@ -204,7 +212,7 @@ class Monitor:
                 self.paused.clear()
                 self.ready_event.clear()
                 self.revision += 1
-            self.thread = threading.Thread(target=self._worker, args=(source, target), name="ppe-inference", daemon=True)
+            self.thread = threading.Thread(target=self._worker, args=(source, target, playlist), name="ppe-inference", daemon=True)
             self.thread.start()
             if not self.ready_event.wait(8):
                 self.stop_event.set()
@@ -249,7 +257,7 @@ class Monitor:
             return cv2.VideoCapture(target, cv2.CAP_FFMPEG, [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 3000])
         return cv2.VideoCapture(target)
 
-    def _worker(self, source, target):
+    def _worker(self, source, target, playlist):
         cap = None
         try:
             cap = self._capture(target)
@@ -265,31 +273,53 @@ class Monitor:
             self.ready_event.set()
             skip_fraction = 0.0
             fire_skip_fraction = 0.0
+            playlist_index = 0
+            frames_in_clip = 0
             while not self.stop_event.is_set():
                 if self.paused.wait(0) and not self.stop_event.wait(0.05):
                     continue
                 started = time.monotonic()
                 ok, frame = cap.read()
                 if not ok or frame is None:
-                    if source["kind"] == "video" and source["loop"]:
-                        with self.lock:
-                            self.clip_signal.reset()
-                        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    if source["kind"] == "video" and frames_in_clip == 0:
+                        raise ValueError("Video has no readable frames; check its format")
+                    if source["kind"] == "video" and (playlist_index + 1 < len(playlist) or source["loop"]):
+                        playlist_index = (playlist_index + 1) % len(playlist)
+                        next_source, next_target = playlist[playlist_index]
+                        cap.release()
+                        cap = self._capture(next_target)
+                        if not cap.isOpened():
+                            raise ValueError("Unable to open the next video in the playlist")
+                        fps = cap.get(cv2.CAP_PROP_FPS)
+                        fps = fps if 0 < fps <= 240 else 25
+                        total = cap.get(cv2.CAP_PROP_FRAME_COUNT)
                         with self.evaluation_lock:
+                            self._clear_gates()
                             self.tracker = PersonTracker()
                             self.vehicle_tracker = VehicleTracker()
                             self.fire_tracker = PersonTracker(class_aware=True)
-                            self.fire_confirmations.clear()
-                            self.fire_high_confirmations.clear()
                             self.vehicle_states.clear()
                             self.vehicle_zone_signatures.clear()
-                            self._clear_gates()
+                            with self.lock:
+                                source = next_source
+                                self.source = source
+                                self.playlist["index"] = playlist_index
+                                self.clip_signal.reset()
+                                self.jpeg, self.last_frame = None, None
+                                self.detections = []
+                                self.evaluation = {"violations": [], "zone_results": [], "people": []}
+                                self.position_seconds = 0
+                                self.duration_seconds = total / fps if total > 0 else 0
+                                self.revision += 1
+                        frames_in_clip = 0
+                        skip_fraction = fire_skip_fraction = 0.0
                         continue
                     if source["kind"] == "video":
                         with self.lock:
                             self.state = "ended"
                         break
                     raise ValueError("Camera stream disconnected; reconnect the source")
+                frames_in_clip += 1
                 capture_time = time.monotonic()
                 video_position = 0.0
                 if source["kind"] == "video":
@@ -491,10 +521,13 @@ class Monitor:
                 self.store.prune()
         with self.lock:
             self.evaluation = evaluation
-            if advance_fire and source["kind"] == "video" and not self.stop_event.is_set() and not self.paused.is_set():
-                pathways = {z.id for z in zones if z.enabled and "forklift" in PATHWAY_CLASSES.get(z.kind, ())}
-                if pathways or versions:
-                    self.clip_signal.frame(evaluation["violations"], pathways, time.monotonic())
+            if advance_fire and not self.stop_event.is_set() and not self.paused.is_set():
+                ppe_versions = {z.id: z.version for z in zones if z.enabled and z.kind == "ppe"}
+                video = source["kind"] == "video"
+                pathways = {z.id for z in zones if video and z.enabled and "forklift" in PATHWAY_CLASSES.get(z.kind, ())}
+                if ppe_versions or pathways or (video and versions):
+                    violations = evaluation["violations"] if video else [item for item in evaluation["violations"] if item["kind"] == "missing_ppe"]
+                    self.clip_signal.frame(violations, pathways, time.monotonic(), ppe_versions)
                 else:
                     self.clip_signal.reset()
 
@@ -525,7 +558,7 @@ class Monitor:
                 "type": "frame", "sequence": self.revision, "frame_id": self.frame_id,
                 "timestamp": utc_now(), "has_frame": self.jpeg is not None,
                 "width": w, "height": h, "state": self.state, "error": self.error,
-                "source": self.source, "fps": self.fps, "inference_ms": self.inference_ms,
+                "source": self.source, "playlist": self.playlist, "fps": self.fps, "inference_ms": self.inference_ms,
                 "frames_processed": self.frames_processed, "position_seconds": self.position_seconds,
                 "duration_seconds": self.duration_seconds, "counts": counts,
                 "detections": [item.public() for item in shown],

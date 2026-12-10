@@ -6,7 +6,7 @@ export type ClassInfo = { id: number; name: string; kind: 'person' | 'ppe' | 'bo
 export type ModelInfo = { model_name: string; sha256: string; device: string; device_name?: string; class_count: number; classes: ClassInfo[]; vehicle_classes?: ClassInfo[]; fire_classes?: ClassInfo[]; fire_model?: { model_name: string; available: boolean; loaded: boolean }; person_model?: { model_name: string; loaded: boolean }; person_class_ids: number[]; ppe_class_ids: number[]; training: null | { recorded_training_epochs: number; target_epochs: number; best_validation: Record<string, string> } };
 export type ZoneKind = 'ppe' | 'restricted' | 'vehicle_pathway' | 'truck_pathway' | 'forklift_pathway' | 'fire_smoke';
 export type SpeedCalibration = { width_m: number; length_m: number };
-export type ZoneInput = { source_id: string; name: string; kind: ZoneKind; rect: Rect; shape?: ZoneShape; points?: Point[] | null; required_class_ids: number[]; anchor: 'feet' | 'centroid'; enabled: boolean; speed_calibration?: SpeedCalibration | null; max_speed_kmh?: number | null };
+export type ZoneInput = { source_id: string; name: string; kind: ZoneKind; color?: string | null; rect: Rect; shape?: ZoneShape; points?: Point[] | null; required_class_ids: number[]; anchor: 'feet' | 'centroid'; enabled: boolean; speed_calibration?: SpeedCalibration | null; max_speed_kmh?: number | null };
 export type Zone = ZoneInput & { id: string; version: number; updated_at: string };
 export type VideoSource = { id: string; name: string; size: number; sample: boolean };
 export type SourceRef = { id: string; name: string; kind: 'video' | 'camera'; loop: boolean };
@@ -17,7 +17,7 @@ export type ZoneResult = { zone_id: string; occupancy: number; violation_count: 
 export type Packet = {
   type: 'frame'; sequence: number; frame_id: number; timestamp: string; has_frame: boolean;
   width: number; height: number; state: 'idle' | 'opening' | 'running' | 'paused' | 'stopped' | 'ended' | 'error'; error: string | null;
-  source: SourceRef | null; fps: number; inference_ms: number; frames_processed: number;
+  source: SourceRef | null; playlist?: { video_ids: string[]; index: number; loop: boolean } | null; fps: number; inference_ms: number; frames_processed: number;
   position_seconds: number; duration_seconds: number; counts: Record<string, number>; detections: Detection[];
   zones: Zone[]; zone_results: ZoneResult[]; violations: Violation[]; active_alert_count: number; alerts: Alert[];
 };
