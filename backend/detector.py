@@ -11,6 +11,7 @@ import torch
 from .rules import Detection, classify_name
 from .devices import resolve_device
 from .person_detector import PersonDetector
+from .glove_appearance import GloveAppearance
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,19 @@ class Detector:
                                                   person_id, self.names[person_id])
         else:
             logger.warning("Person model %s is missing; using the PPE checkpoint for people", settings.person_model_path)
+        self.glove_path = settings.model_path.with_suffix(".gloves.pt")
+        self.glove_model = None
+        self.glove_appearance = None
+        self.base_outputs = {key: key for key in self.names}
+        if self.glove_path.is_file():
+            self.glove_model = YOLO(str(self.glove_path))
+            if self.glove_model.task != "detect" or self.glove_model.names != {0: "gloves"}:
+                raise ValueError(f"{self.glove_path.name} must detect only gloves")
+            self.glove_image_size = int(self.glove_model.ckpt.get("glove_image_size", settings.image_size))
+            if "glove_appearance" in self.glove_model.ckpt:
+                self.glove_appearance = GloveAppearance(self.glove_model.ckpt["glove_appearance"])
+            self.glove_id, = [key for key, name in self.names.items() if name == "gloves"]
+            del self.base_outputs[self.glove_id]
         self.sha256 = hashlib.sha256(settings.model_path.read_bytes()).hexdigest()
         self.training = None
         sidecar = settings.model_path.with_suffix(".metadata.json")
@@ -66,23 +80,36 @@ class Detector:
             "person_class_ids": sorted(self.person_ids), "ppe_class_ids": sorted(self.ppe_ids),
             "person_model": {"model_name": self.settings.person_model_path.name,
                              "loaded": self.person_detector is not None},
+            "glove_model": {"model_name": self.glove_path.name, "loaded": self.glove_model is not None},
             "training": self.training,
         }
 
-    def predict(self, frame, confidence):
+    def _predict_boxes(self, model, frame, confidence, outputs, iou, image_size, appearance=None):
         height, width = frame.shape[:2]
-        start = time.perf_counter()
-        result = self.model.predict(frame, conf=confidence, imgsz=self.settings.image_size,
-                                    device=self.device, max_det=100, verbose=False)[0]
+        result = model.predict(frame, conf=confidence, iou=iou, imgsz=image_size,
+                               device=self.device, max_det=100, verbose=False)[0]
         detections = []
         if result.boxes is not None:
             for row in result.boxes.data.cpu().tolist():
-                x1, y1, x2, y2, score, class_id = row[:6]
-                class_id = int(class_id)
+                x1, y1, x2, y2, score, detected_id = row[:6]
+                class_id = outputs.get(int(detected_id))
                 box = (max(0, x1 / width), max(0, y1 / height), min(1, x2 / width), min(1, y2 / height))
-                if class_id in self.names and not (self.person_detector and class_id in self.person_ids) and box[2] > box[0] and box[3] > box[1]:
-                    detections.append(Detection(class_id, self.names[class_id], float(score), box))
-        if self.person_detector:
+                if class_id is None or box[2] <= box[0] or box[3] <= box[1]:
+                    continue
+                if appearance is not None and appearance.score(frame, (x1,y1,x2,y2)) < appearance.cutoff:
+                    continue
+                detections.append(Detection(class_id, self.names[class_id], float(score), box))
+        return detections
+
+    def predict(self, frame, confidence, *, include_people=True):
+        start = time.perf_counter()
+        detections = self._predict_boxes(self.model, frame, confidence, self.base_outputs, .70, self.settings.image_size)
+        if self.person_detector or not include_people:
+            detections = [item for item in detections if item.class_id not in self.person_ids]
+        if self.glove_model is not None:
+            gloves = self._predict_boxes(self.glove_model, frame, confidence, {0: self.glove_id}, .45, self.glove_image_size, self.glove_appearance)
+            detections.extend(gloves)
+        if self.person_detector and include_people:
             people, _ = self.person_detector.predict(frame, confidence)
             detections.extend(people)
         return detections, (time.perf_counter() - start) * 1000

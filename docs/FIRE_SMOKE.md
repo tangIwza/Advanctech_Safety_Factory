@@ -51,7 +51,8 @@ commercial deployment.
 ## Local observations, 5 December 2026
 
 The Mac used CPU inference. For recorded video with an enabled Fire & smoke
-zone, the worker checks up to five frames per video second. When inference is
+zone, the worker normally checks up to five frames per video second. The trained
+Firetrace recording profile checks up to 30. When inference is
 slower, playback slows down rather than skipping extra frames to catch up. The
 confirmation rules refer to processed frames, not consecutive original video
 frames. Other video rules retain their previous playback behavior. Live camera
@@ -64,7 +65,9 @@ probability.
   a real CNC fire and CO₂ discharge. The published video is edited with an
   enlarged inset. The local excerpt covers original seconds 8–27. The white
   plume may include suppression agent, so a `smoke` label is not proof of
-  smoke. Sampling one frame per second found smoke scores 0.370 at 14s, 0.649
+  smoke. The [trained CNC profile and full-clip audit](../training/firetrace_cnc/README.md)
+  cover all 569 frames. In the earlier general-model benchmark, sampling one frame
+  per second found smoke scores 0.370 at 14s, 0.649
   at 15s, 0.522 at 17s, 0.614–0.642 at 18s, 0.576–0.581 at 19s, 0.493–0.727
   at 20s and 0.376 at 23s. No fire was detected in that sampled set; no
   detections occurred at 8–13, 16, 21–22, or 24–27 seconds. These are sampled

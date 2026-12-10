@@ -1,0 +1,70 @@
+{
+  "weights": "best.gloves.pt",
+  "confidence": 0.25,
+  "iou": 0.5,
+  "nms_iou": 0.45,
+  "split": "test",
+  "local": {
+    "images": 21,
+    "labelled": 42,
+    "matched": 39,
+    "extra": 4,
+    "missed": 3,
+    "frames_with_extra": 4,
+    "size_at_640": {
+      "under_16px": {
+        "labelled": 0,
+        "matched": 0
+      },
+      "at_least_16px": {
+        "labelled": 42,
+        "matched": 39
+      }
+    }
+  },
+  "external": {
+    "images": 200,
+    "labelled": 381,
+    "matched": 256,
+    "extra": 50,
+    "missed": 125,
+    "frames_with_extra": 36,
+    "size_at_640": {
+      "under_16px": {
+        "labelled": 109,
+        "matched": 26
+      },
+      "at_least_16px": {
+        "labelled": 272,
+        "matched": 230
+      }
+    },
+    "bare_hands": 203,
+    "bare_as_glove": 5,
+    "multi_worker_mixed_ppe": {
+      "images": 36,
+      "labelled": 101,
+      "matched": 56,
+      "bare_hands": 85,
+      "bare_as_glove": 3
+    }
+  },
+  "bare": {
+    "images": 13,
+    "labelled": 0,
+    "matched": 0,
+    "extra": 0,
+    "missed": 0,
+    "frames_with_extra": 0,
+    "size_at_640": {
+      "under_16px": {
+        "labelled": 0,
+        "matched": 0
+      },
+      "at_least_16px": {
+        "labelled": 0,
+        "matched": 0
+      }
+    }
+  }
+}

@@ -11,17 +11,23 @@ import cv2
 import numpy as np
 
 from .adam import ClipSignal
+from .clip_models import recording_profile
 from .config import ROOT
 from .rules import PersonTracker, area, evaluate_zones, intersection
 from .schemas import PATHWAY_CLASSES
-from .store import utc_now
-from .vehicle_detector import VehicleDetector
+from .store import ConflictError, utc_now
+from .vehicle_detector import VEHICLE_CLASS_IDS, VehicleDetector
 from .vehicle_tracking import VehicleTracker
-from .fire_detector import FireSmokeDetector
+from .fire_detector import FIRE_CLASS_IDS, FireSmokeDetector
+from .loaded_crossing import LoadedCrossingDetector
+from .vest_detector import VestDetector
+from .firetrace_detector import FiretraceDetector
+from .firetrace_view import analysis_frame, camera_box, inset_step, update_view_tracks
 
 logger = logging.getLogger(__name__)
 ZONE_COLORS = {
     "restricted": (30, 160, 245),
+    "worker_walkway": (129, 185, 16),
     "vehicle_pathway": (246, 92, 139),
     "truck_pathway": (178, 145, 8),
     "forklift_pathway": (246, 92, 139),
@@ -39,8 +45,8 @@ NEAR_HAZARD_MAX_PERSON_HEIGHTS = 0.75
 NEAR_HAZARD_CONFIRM_FRAMES = 2
 
 
-def fire_video_skips(source_fps, carry):
-    sample_fps = min(source_fps, FIRE_VIDEO_SAMPLE_FPS)
+def fire_video_skips(source_fps, carry, target_fps=FIRE_VIDEO_SAMPLE_FPS):
+    sample_fps = min(source_fps, target_fps)
     carry += max(0.0, source_fps / sample_fps - 1)
     skip = int(carry)
     return skip, carry - skip
@@ -100,7 +106,9 @@ def draw_overlay(frame, detections, zones, evaluation):
         a, b = (int(item.bbox[0]*w), int(item.bbox[1]*h)), (int(item.bbox[2]*w), int(item.bbox[3]*h))
         color = ((0, 100, 240) if item.class_name == "fire" else (225, 145, 30)) if item.class_id in {2000, 2001} else ((68, 68, 239) if item.track_id in red_people else (240, 135, 60) if item.track_id else (70, 200, 70))
         cv2.rectangle(image, a, b, color, 2)
-        label = item.class_name
+        label = "Forklift operator" if item.forklift_operator_of is not None else item.class_name
+        if item.vest_status:
+            label = {"wearing": "Vest", "not_wearing": "No vest", "unobservable": "Vest not visible"}[item.vest_status]
         if item.class_id in {2000, 2001}:
             label += f" {item.confidence:.0%}"
         if item.speed_kmh is not None:
@@ -141,6 +149,9 @@ class Monitor:
         self.fire_high_confirmations = {}
         self.proximity_confirmations = {}
         self.vehicle_detectors = {}
+        self.clip_detector = None
+        self.clip_profile = None
+        self.vest_class_id = next((i for i,name in detector.names.items() if name == "safety-vest"), None)
         self.vehicle_states = {}
         self.vehicle_zone_signatures = {}
         self.frame_id = 0
@@ -177,19 +188,28 @@ class Monitor:
             return {"id": "sample-video", "name": "Safety Helmet Videos.mp4", "kind": "video", "loop": request.loop}, str(ROOT / "uploads/Safety Helmet Videos.mp4")
         for video in self.store.videos():
             if video["id"] == request.video_id:
-                return {"id": video["id"], "name": video["name"], "kind": "video", "loop": request.loop}, str(self.store.uploads / video["filename"])
+                path = self.store.uploads / video["filename"]
+                source = {"id": video["id"], "name": video["name"], "kind": "video", "loop": request.loop}
+                profile = recording_profile(self.settings.data_dir, path)
+                if profile:
+                    source["clip_model"] = profile
+                    if profile.endswith(".firetrace.pt"):
+                        source["clip_model_kind"] = "firetrace"
+                    elif profile.endswith(".vest.pt"):
+                        source["clip_model_kind"] = "vest"
+                return source, str(path)
         raise KeyError("Video not found")
 
     def start(self, request, *, source_name=None):
-        if request.kind == "video":
-            ids = request.video_ids or [request.video_id]
-            playlist = [self.resolve_source(request.model_copy(update={"video_id": video_id, "video_ids": None})) for video_id in ids]
-        else:
-            playlist = [self.resolve_source(request)]
-        source, target = playlist[0]
-        if source_name is not None:
-            source["name"] = source_name
         with self.lifecycle:
+            if request.kind == "video":
+                ids = request.video_ids or [request.video_id]
+                playlist = [self.resolve_source(request.model_copy(update={"video_id": video_id, "video_ids": None})) for video_id in ids]
+            else:
+                playlist = [self.resolve_source(request)]
+            source, target = playlist[0]
+            if source_name is not None:
+                source["name"] = source_name
             self.stop()
             with self.lock:
                 self.clip_signal.reset()
@@ -237,6 +257,28 @@ class Monitor:
                     self.state = "stopped"
                 self.fps = 0
                 self.revision += 1
+
+    def delete_video(self, video_id):
+        if video_id == "sample-video":
+            raise ConflictError("The bundled sample is read-only")
+        with self.lifecycle, self.evaluation_lock, self.lock:
+            current = self.source and self.source["id"] == video_id
+            ids = self.playlist["video_ids"] if self.playlist else []
+            if (current or video_id in ids) and self.state in {"opening", "running", "paused"}:
+                raise ConflictError("Stop monitoring before deleting a clip in the active playlist")
+            self.store.delete_video(video_id)
+            if current:
+                self.source = self.playlist = self.error = None
+                self.jpeg = self.last_frame = None
+                self.detections = []
+                self.evaluation = {"violations": [], "zone_results": [], "people": []}
+                self.state = "idle"
+                self.frames_processed = self.fps = self.inference_ms = 0
+                self.position_seconds = self.duration_seconds = 0
+            elif video_id in ids:
+                remaining = [item for item in ids if item != video_id]
+                self.playlist = {**self.playlist, "video_ids": remaining, "index": remaining.index(self.source["id"])}
+            self.revision += 1
 
     def pause(self, value):
         with self.lock:
@@ -332,19 +374,12 @@ class Monitor:
                 if scale < 1:
                     frame = cv2.resize(frame, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
                 options = self.store.monitor_settings()
-                detections, inference_ms = self.detector.predict(frame, options.confidence)
-                vehicle_classes = {name for zone in self.store.zones(source["id"]) if zone.enabled
-                                   for name in PATHWAY_CLASSES.get(zone.kind, ())}
-                vehicles, vehicle_ms = self._predict_vehicles(vehicle_classes, frame, options.confidence)
-                inference_ms += vehicle_ms
-                fire_zones = any(zone.enabled and zone.kind == "fire_smoke" for zone in self.store.zones(source["id"]))
-                hazards = []
-                if fire_zones:
-                    if self.fire_detector is None:
-                        self.fire_detector = FireSmokeDetector(self.settings.fire_model_path, self.detector.device,
-                                                               self.settings.image_size)
-                    hazards, fire_ms = self.fire_detector.predict(frame, options.confidence, options.smoke_confidence)
-                    inference_ms += fire_ms
+                zones = self.store.zones(source["id"])
+                vehicle_classes = {name for zone in zones if zone.enabled for name in PATHWAY_CLASSES.get(zone.kind, ())}
+                fire_zones = any(zone.enabled and zone.kind == "fire_smoke" for zone in zones)
+                view_step = inset_step(frame) if source.get("clip_model_kind") == "firetrace" else 0
+                detections, vehicles, hazards, inference_ms = self._predict_frame(
+                    source, frame, options.confidence, options.smoke_confidence, vehicle_classes, fire_zones, view_step=view_step)
                 if self.stop_event.is_set():
                     break
                 if self.paused.is_set():
@@ -352,13 +387,14 @@ class Monitor:
                 with self.evaluation_lock:
                     self.vehicle_tracker.update(vehicles, capture_time, w, h)
                     detections.extend(vehicles)
-                    self.fire_tracker.update(hazards, time.monotonic())
+                    update_view_tracks(self.fire_tracker, hazards, view_step, time.monotonic(),
+                                       (FIRE_CLASS_IDS["fire"],) if source.get("clip_model_kind") == "firetrace" else ())
                     for hazard in hazards:
                         hazard.track_id += 1000000
                     detections.extend(hazards)
                     people = [item for item in detections if item.class_id in self.detector.person_ids]
-                    self.tracker.update(people, time.monotonic())
-                    self._evaluate(frame, detections, emit=True, advance_fire=True)
+                    update_view_tracks(self.tracker, people, view_step, time.monotonic())
+                    self._evaluate(frame, detections, emit=True, advance_fire=True, view_step=view_step)
                     success, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 82])
                     if not success:
                         raise ValueError("Unable to encode video frame")
@@ -371,11 +407,12 @@ class Monitor:
                         self.position_seconds = video_position
                         self.fps = round(1 / max(0.001, time.monotonic() - started), 1)
                         self.revision += 1
-                playback_fps = min(fps, FIRE_VIDEO_SAMPLE_FPS) if source["kind"] == "video" and fire_zones else min(fps, self.settings.max_fps)
+                fire_sample_fps = 30.0 if source.get("clip_model_kind") == "firetrace" else FIRE_VIDEO_SAMPLE_FPS
+                playback_fps = min(fps, fire_sample_fps) if source["kind"] == "video" and fire_zones else min(fps, self.settings.max_fps)
                 self.stop_event.wait(max(0, 1 / playback_fps - (time.monotonic() - started)))
                 if source["kind"] == "video":
                     if fire_zones:
-                        skip, fire_skip_fraction = fire_video_skips(fps, fire_skip_fraction)
+                        skip, fire_skip_fraction = fire_video_skips(fps, fire_skip_fraction, fire_sample_fps)
                     else:
                         skip_fraction += max(0, (time.monotonic() - started) * fps - 1)
                         skip = min(120, int(skip_fraction))
@@ -399,6 +436,72 @@ class Monitor:
                     self.state = "stopped"
                 self.fps = 0
                 self.revision += 1
+
+    def _clip_model(self, profile, classes):
+        if self.clip_profile != profile:
+            person_id = min(self.detector.person_ids)
+            outputs = {"person": (person_id, self.detector.names[person_id]),
+                       **{name: (class_id, name) for name, class_id in classes.items()}}
+            weights = self.settings.data_dir / "clip_models" / profile
+            if profile.endswith(".vest.pt"):
+                if self.vest_class_id is None:
+                    raise ValueError("The vest recording requires a safety-vest class")
+                self.clip_detector = VestDetector(weights, self.detector.device, outputs["person"],
+                                                  (self.vest_class_id, self.detector.names[self.vest_class_id]))
+            elif profile.endswith(".crossing.pt"):
+                self.clip_detector = LoadedCrossingDetector([weights], self.detector.device, image_size=960,
+                                                           class_outputs=outputs, iou=.45)
+            elif profile.endswith(".firetrace.pt"):
+                self.clip_detector = FiretraceDetector(weights, self.detector.device, outputs)
+            else:
+                self.clip_detector = VehicleDetector([weights], self.detector.device, image_size=640,
+                                                     class_outputs=outputs, iou=.45)
+            self.clip_profile = profile
+        return self.clip_detector
+
+    def _predict_frame(self, source, frame, confidence, smoke_confidence, vehicle_classes, fire_enabled, *, view_step=None):
+        if source.get("clip_model_kind") == "firetrace":
+            clean = analysis_frame(frame, inset_step(frame) if view_step is None else view_step)
+            model = self._clip_model(source["clip_model"], FIRE_CLASS_IDS)
+            local, local_ms = model.predict(clean, confidence)
+            detections, ppe_ms = self.detector.predict(clean, confidence, include_people=False)
+            detections.extend(item for item in local if item.class_id in self.detector.person_ids)
+            hazards = [item for item in local if fire_enabled and item.class_name in FIRE_CLASS_IDS
+                       and item.confidence >= max(.35, smoke_confidence if item.class_name == "smoke" else 0)]
+            vehicles, vehicle_ms = self._predict_vehicles(vehicle_classes, clean, confidence)
+            return detections, vehicles, hazards, local_ms + ppe_ms + vehicle_ms
+
+        detections, vehicles, elapsed = self._predict_people_and_vehicles(source, frame, confidence, vehicle_classes)
+        hazards = []
+        if fire_enabled:
+            if self.fire_detector is None:
+                self.fire_detector = FireSmokeDetector(self.settings.fire_model_path, self.detector.device,
+                                                       self.settings.image_size)
+            hazards, fire_ms = self.fire_detector.predict(frame, confidence, smoke_confidence)
+            elapsed += fire_ms
+        return detections, vehicles, hazards, elapsed
+
+    def _predict_people_and_vehicles(self, source, frame, confidence, vehicle_classes):
+        profile = source.get("clip_model")
+        if source.get("clip_model_kind") == "vest":
+            model = self._clip_model(profile, {})
+            local, elapsed = model.predict(frame, confidence)
+            other, ppe_ms = self.detector.predict(frame, confidence, include_people=False)
+            local.extend(item for item in other if item.class_id != self.vest_class_id)
+            vehicles, vehicle_ms = self._predict_vehicles(vehicle_classes, frame, confidence)
+            return local, vehicles, elapsed + ppe_ms + vehicle_ms
+        if profile:
+            person_id = min(self.detector.person_ids)
+            model = self._clip_model(profile, {"forklift": VEHICLE_CLASS_IDS["forklift"]})
+            detections, elapsed = self.detector.predict(frame, confidence, include_people=False)
+            local, local_ms = model.predict(frame, confidence)
+            detections.extend(item for item in local if item.class_id == person_id)
+            forklifts = [item for item in local if item.class_name == "forklift"]
+            vehicles, vehicle_ms = self._predict_vehicles(vehicle_classes - {"forklift"}, frame, confidence)
+            return detections, forklifts + vehicles, elapsed + local_ms + vehicle_ms
+        detections, elapsed = self.detector.predict(frame, confidence)
+        vehicles, vehicle_ms = self._predict_vehicles(vehicle_classes, frame, confidence)
+        return detections, vehicles, elapsed + vehicle_ms
 
     def _predict_vehicles(self, classes, frame, confidence):
         detections, inference_ms = [], 0.0
@@ -424,7 +527,7 @@ class Monitor:
                 self.store.resolve(entry["id"], "monitoring_stopped")
             self.gates.clear()
 
-    def _evaluate(self, frame, detections, emit, advance_fire=False):
+    def _evaluate(self, frame, detections, emit, advance_fire=False, view_step=None):
         source = self.source
         if not source:
             return
@@ -439,7 +542,7 @@ class Monitor:
                                and self.vehicle_zone_signatures.get(key[0]) == signatures[key[0]]}
         self.vehicle_zone_signatures = signatures
         evaluation = evaluate_zones(detections, zones, self.detector.person_ids, self.detector.ppe_ids,
-                                    options.association_threshold, self.vehicle_states)
+                                    options.association_threshold, self.vehicle_states, vest_class_id=self.vest_class_id)
         versions = {zone.id: zone.version for zone in zones if zone.enabled and zone.kind == "fire_smoke"}
         fire_items = [item for item in evaluation["violations"] if item["kind"] in {"fire_detected", "smoke_detected"}]
         fire_keys = {(item["zone_id"], versions[item["zone_id"]], item["track_id"], item["kind"]) for item in fire_items}
@@ -461,13 +564,16 @@ class Monitor:
         h, w = frame.shape[:2]
         people = [item for item in detections if item.class_id in self.detector.person_ids
                   and item.track_id is not None and item.confidence >= NEAR_HAZARD_PERSON_CONFIDENCE]
+        zoom = view_step or 0
+        if view_step is None and fire_items and source.get("clip_model_kind") == "firetrace":
+            zoom = inset_step(frame)
         candidates = {}
         for hazard in evaluation["violations"]:
             if hazard["kind"] not in {"fire_detected", "smoke_detected"}:
                 continue
             hazard_name = "fire" if hazard["kind"] == "fire_detected" else "smoke"
             for person in people:
-                gap = person_hazard_gap(person.bbox, hazard["person_bbox"], w, h)
+                gap = person_hazard_gap(camera_box(person.bbox, zoom), camera_box(hazard["person_bbox"], zoom), w, h)
                 if gap > NEAR_HAZARD_MAX_PERSON_HEIGHTS:
                     continue
                 key = (hazard["zone_id"], versions[hazard["zone_id"]], person.track_id, hazard_name)

@@ -160,6 +160,11 @@ def create_app(settings=None, detector_factory=Detector):
     def videos():
         return {"items": app.state.monitor.videos()}
 
+    @app.delete("/api/videos/{video_id}", status_code=204)
+    def delete_video(video_id: str):
+        app.state.monitor.delete_video(video_id)
+        return Response(status_code=204)
+
     def probe_video(path):
         cap = cv2.VideoCapture(str(path))
         try:
@@ -279,7 +284,7 @@ def create_app(settings=None, detector_factory=Detector):
 
     @app.get("/api/alerts")
     def alerts(limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0),
-               kind: str | None = Query(default=None, pattern="^(intrusion|missing_ppe|vehicle_exit|vehicle_overspeed|fire_detected|smoke_detected|person_near_fire|person_near_smoke)$"), acknowledged: bool | None = None):
+               kind: str | None = Query(default=None, pattern="^(intrusion|outside_walkway|missing_ppe|vehicle_exit|vehicle_overspeed|fire_detected|smoke_detected|person_near_fire|person_near_smoke)$"), acknowledged: bool | None = None):
         return app.state.store.alerts(limit, offset, kind, acknowledged)
 
     @app.post("/api/alerts/{alert_id}/acknowledge")

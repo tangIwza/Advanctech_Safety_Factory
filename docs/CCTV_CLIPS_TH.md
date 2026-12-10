@@ -6,7 +6,7 @@
 
 | คลิป | สิ่งที่เห็นและการทดสอบที่เหมาะสม |
 | --- | --- |
-| [01_forklift_crossing_20s.mp4](https://drive.google.com/file/d/1LNBrSpbsSiZvQUdzptkEIkPsi33B1sOk/view?usp=drivesdk) | ประมาณ 20 วินาที รถ forklift วิ่งผ่านพื้นที่แยกแล้วเปลี่ยนทิศทาง เหมาะดูการติดตามรถและทดลองประเมินความเร็วช่วงทางตรงกับช่วงเลี้ยว |
+| [01_forklift_crossing_20s.mp4](https://drive.google.com/file/d/1LNBrSpbsSiZvQUdzptkEIkPsi33B1sOk/view?usp=drivesdk) | รถยกเลี้ยวผ่านทางข้าม เห็นคนขับในรถและคนงานข้างชั้นวางฝั่งซ้ายช่วงประมาณ 8–13 วินาที ใช้ดูการแยกคนขับจากคนเดินเข้าเขตทางรถ [ป้ายกำกับและผลทดสอบ](../training/forklift_crossing/README.md) |
 | [02_forklift_loaded_20s.mp4](https://drive.google.com/file/d/173M_ArcZMibmMDU7cIKwHqDx6zVriRqt/view?usp=drivesdk) | ประมาณ 20 วินาที รถบรรทุกสินค้าเคลื่อนผ่านและเลี้ยว ช่วงต้นเห็นคนเดินสองคนบริเวณถนนใกล้ทางข้าม เหมาะทดสอบการตรวจคนในพื้นที่ทางรถและการติดตาม forklift ที่บรรทุกของ |
 | [03_forklift_approaching_09s.mp4](https://drive.google.com/file/d/1_fGW2kmA5EoIIUj0MM7tQeNuoKRMtNRa/view?usp=drivesdk) | ประมาณ 9 วินาที รถวิ่งเข้าหากล้อง เห็นคนบริเวณขอบถนน ใช้ทดสอบรถในมุมด้านหน้าและคนใกล้พื้นที่ทางรถ |
 | [Forklift_Speed_Alert_Desktop_Raw.mp4](https://drive.google.com/file/d/1LXWn8wOaBJwpWgtxgKVyF7Q80uSqjQby/view?usp=drivesdk) | ประมาณ 27 วินาที เป็นวิดีโอบันทึกหน้าจอการทดสอบ AiCS และการแจ้งเตือน forklift ที่อยู่ในโฟลเดอร์ `footage` ใช้ดูตัวอย่างการใช้งาน ไม่ใช่ไฟล์ CCTV ต้นฉบับ |
@@ -21,7 +21,7 @@
 
 | คลิป | การใช้งาน |
 | --- | --- |
-| [factory_cctv_authorized_5_te10.mp4](https://drive.google.com/file/d/1UHCzicov9krON0ZkvOFifbKNSx13oB7m/view?usp=drivesdk) | 4.97 วินาที ภาพโรงงานที่เห็นพนักงานใส่เสื้อสะท้อนแสง ใช้ตรวจ PPE และกรณีที่คนถูกบังหรืออยู่ชิดขอบภาพ โมเดล PPE ปัจจุบันยังพลาดเสื้อในคลิปนี้ |
+| [factory_cctv_authorized_5_te10.mp4](https://drive.google.com/file/d/1UHCzicov9krON0ZkvOFifbKNSx13oB7m/view?usp=drivesdk) | 4.97 วินาที ภาพโรงงานที่เห็นพนักงานใส่เสื้อสะท้อนแสง ใช้ตรวจ PPE และกรณีที่คนถูกบังหรืออยู่ชิดขอบภาพ โมเดลเฉพาะคลิปแสดงสถานะเสื้อกั๊กรายคนและเตือนคนที่ไม่ใส่ [ผลทดสอบทุกเฟรม](../training/authorized_vest/README.md) |
 | [factory_cctv_walkway_4_te3.mp4](https://drive.google.com/file/d/1uwuWVhxWybKEoAMSY5WFxyveEuLnGkR6/view?usp=drivesdk) | 4.18 วินาที คนเดินในโรงงานและคนทำงานใกล้เครื่องจักร ใช้ตรวจคนและ PPE ภาพทั้งสองคลิปมาจากกล้องมุมเดียวกัน |
 | [firetrace-cnc-cctv-08-27.mp4](https://drive.google.com/file/d/1eNudL_IP3W-U85I_o9FbF-kviBhK2S_B/view?usp=drivesdk) | ประมาณ 18.99 วินาที ภาพเหตุเพลิงไหม้เครื่อง CNC ที่ผู้เผยแพร่ตัดต่อภาพซูมซ้อน ใช้ตรวจควัน ไฟ และคนใกล้ควัน ภาพสีขาวอาจรวมสารดับเพลิง ไม่สามารถยืนยันว่าเป็นควันทั้งหมด |
 | [Arson005-19s-onward.mp4](https://drive.google.com/file/d/1r4JP0DmZ8s8OwAZkq1Dtw3LGRO-AohnY/view?usp=drivesdk) | ประมาณ 20.13 วินาที ภาพเหตุวางเพลิงจากกล้องเฝ้าระวัง ใช้ตรวจไฟและควัน ไม่ใช่ภาพในโรงงาน |

@@ -1,0 +1,45 @@
+{
+  "validation_choice": [
+    0.8275175644028103,
+    0.75,
+    0.35,
+    0.8032786885245902,
+    0.8571428571428571
+  ],
+  "previous": {
+    "images": 9,
+    "labelled": 18,
+    "matched": 5,
+    "extra": 1,
+    "missed": 13,
+    "frames_with_extra": 1,
+    "size_at_640": {
+      "under_16px": {
+        "labelled": 0,
+        "matched": 0
+      },
+      "at_least_16px": {
+        "labelled": 18,
+        "matched": 5
+      }
+    }
+  },
+  "updated": {
+    "images": 9,
+    "labelled": 18,
+    "matched": 10,
+    "extra": 2,
+    "missed": 8,
+    "frames_with_extra": 2,
+    "size_at_640": {
+      "under_16px": {
+        "labelled": 0,
+        "matched": 0
+      },
+      "at_least_16px": {
+        "labelled": 18,
+        "matched": 10
+      }
+    }
+  }
+}

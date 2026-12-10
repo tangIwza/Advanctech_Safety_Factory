@@ -1,4 +1,4 @@
-import { Ban, Flame, Forklift, ShieldCheck, Truck, type LucideIcon } from 'lucide-react';
+import { Ban, Flame, Footprints, Forklift, ShieldCheck, Truck, type LucideIcon } from 'lucide-react';
 import type { ZoneKind } from './types';
 
 type ZoneKindDetails = {
@@ -28,6 +28,11 @@ export const zoneKinds: Record<ZoneKind, ZoneKindDetails> = {
     iconClass: 'text-amber-600', selectedClass: 'border-amber-500 bg-amber-50',
     ruleLabel: 'No person entry', subtitle: 'โซนห้ามคนเข้า',
   },
+  worker_walkway: {
+    label: 'Worker walkway', icon: Footprints, color: '#10b981',
+    iconClass: 'text-emerald-700', selectedClass: 'border-emerald-500 bg-emerald-50',
+    ruleLabel: 'People outside walkway', subtitle: 'ทางเดินคนงาน · แจ้งเตือนเมื่อคนอยู่นอกทางเดิน',
+  },
   truck_pathway: {
     label: 'Truck pathway', icon: Truck, color: '#0891b2',
     iconClass: 'text-cyan-700', selectedClass: 'border-cyan-500 bg-cyan-50',
@@ -45,4 +50,4 @@ export const zoneKinds: Record<ZoneKind, ZoneKindDetails> = {
   },
 };
 
-export const newZoneKinds: ZoneKind[] = ['ppe', 'restricted', 'truck_pathway', 'forklift_pathway', 'fire_smoke'];
+export const newZoneKinds: ZoneKind[] = ['ppe', 'restricted', 'truck_pathway', 'forklift_pathway', 'fire_smoke', 'worker_walkway'];

@@ -2,6 +2,7 @@ import type { Alert } from './types';
 
 const titles: Record<Alert['kind'], string> = {
   intrusion: 'Person entered zone',
+  outside_walkway: 'Person outside worker walkway',
   missing_ppe: 'Missing required PPE',
   vehicle_exit: 'Vehicle left pathway',
   vehicle_overspeed: 'Vehicle exceeded speed limit',
@@ -29,7 +30,8 @@ export function alertDetails(alert: Alert) {
     }
   }
   return {
-    title: titles[alert.kind],
+    title: alert.kind === 'missing_ppe' && alert.missing_classes.length === 1 && alert.missing_classes[0] === 'safety-vest'
+      ? 'ไม่ใส่เสื้อกั๊กสะท้อนแสง' : titles[alert.kind],
     entity,
     speed: speeds.join(' · '),
   };
