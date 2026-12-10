@@ -80,13 +80,13 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
     };
     for (const zone of zones) {
       const r=zone.rect;
-      const color=!zone.enabled ? '#94a3b8' : alarmZones.has(zone.id) ? '#ef4444' : zoneKinds[zone.kind].color;
+      const color=!zone.enabled ? '#94a3b8' : alarmZones.has(zone.id) ? '#ef4444' : zone.color || zoneKinds[zone.kind].color;
       context.globalAlpha=zone.enabled ? 1 : 0.5;
       context.fillStyle=color+(zone.kind === 'fire_smoke' ? '00' : alarmZones.has(zone.id) ? '20' : '0d');
       context.strokeStyle=color; context.lineWidth=selectedId===zone.id ? 3 : 2;
       context.setLineDash(zone.enabled ? [] : [5,4]);
       shapePath(zone); context.fill(); context.stroke(); context.setLineDash([]);
-      label(zone.name.slice(0,28)+(!zone.enabled ? ' · disabled' : ''),r.x1*w,r.y1*h,color);
+      label(zone.name.slice(0,28)+(!zone.enabled ? ' · disabled' : alarmZones.has(zone.id) ? ' · alert' : ''),r.x1*w,r.y1*h,color);
       if (selectedId===zone.id) {
         const handles=zone.shape==='polygon' && zone.points ? zone.points : [{x:r.x1,y:r.y1},{x:r.x2,y:r.y1},{x:r.x2,y:r.y2},{x:r.x1,y:r.y2}];
         context.fillStyle='#ffffff'; handles.forEach(point=>context.fillRect(point.x*w-3,point.y*h-3,6,6));

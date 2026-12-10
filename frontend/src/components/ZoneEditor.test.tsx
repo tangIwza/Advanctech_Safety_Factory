@@ -13,6 +13,20 @@ const classes: ClassInfo[] = [
 const props = { sourceId: 'source', rect: { x1: .1234, y1: .2, x2: .9, y2: .9 }, classes, onClose: vi.fn() };
 
 describe('dynamic zone PPE selection', () => {
+  it('saves an independently chosen color and can return to the type default', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<ZoneEditor {...props} onSave={save} />);
+    const picker = screen.getByLabelText('Zone color');
+    fireEvent.change(picker, { target: { value: '#12ab34' } });
+    expect(screen.getByText('#12AB34')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0][0].color).toBe('#12ab34');
+    fireEvent.click(screen.getByRole('button', { name: 'Use default' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1][0].color).toBeNull();
+  });
   it('offers only wearable PPE with the actual model IDs', async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     render(<ZoneEditor {...props} onSave={save} />);

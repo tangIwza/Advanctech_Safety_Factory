@@ -8,6 +8,12 @@
 คนเดินข้ามถนน ผลที่ทดสอบ และสิ่งที่เพิ่มใน branch อยู่ใน
 [docs/CCTV_CLIPS_TH.md](docs/CCTV_CLIPS_TH.md)
 
+## สื่อสาธิต AiCS 90 วินาที
+
+ดู [บทพากย์และคิวตัดต่อ](docs/aics-90s/AiCS_90s_TH_v2_script.txt) พร้อม [ซับไทยฉบับตัดต่อ](docs/aics-90s/AiCS_90s_TH_v2.srt)
+สำหรับการสาธิตการตรวจ PPE ความเร็วรถยกขณะเข้าโค้ง และคนข้ามทาง ภาพประกอบห้าภาพและเสียงไกด์ของบทฉบับแรกอยู่ใน [โฟลเดอร์สื่อ](docs/aics-90s/)
+ดาวน์โหลดคลิปต้นฉบับที่ใช้ตัดต่อได้จาก [Google Drive สื่อสาธิต](https://drive.google.com/drive/folders/18HhW6WOpn3Xl2TQ2n5A8CTulHqnSgNcl)
+
 ## macOS
 
 From the project root, create a Python virtual environment, install
@@ -111,8 +117,9 @@ FastAPI จะเสิร์ฟ `frontend/dist` พร้อม API และ W
 1. หน้า **Live Monitoring** เลือกวิดีโอตัวอย่าง หรือกด Upload & play video
    รองรับ `.mp4`, `.avi`, `.mov` ที่ OpenCV/FFmpeg ถอดรหัสได้ สูงสุด 500 MB
 2. ใน **Live camera** กด **Laptop webcam** เพื่อเปิดกล้องหมายเลข `0` บนเครื่องที่รัน backend
-   หรือกด **IP camera** เพื่อเปิด NWP 561-IP ผ่านสาย LAN ปุ่มนี้ใช้ Windows PowerShell และ ONVIF Device Manager
-   บนเครื่อง backend เพื่อขอ URL สตรีมจากกล้องที่ `192.168.1.234` หากต้องการใช้กล้องอื่น ให้เปิด
+   หรือกด **IP camera** เพื่อเปิด NWP 561-IP ผ่านสาย LAN โดยกล้องใช้ `192.168.1.234:16161`
+   บน Mac ระบบอ่านสตรีมผ่าน ONVIF โดยตรง ส่วน Windows ใช้ PowerShell และ ONVIF Device Manager
+   เครื่องต้องเข้าถึงเครือข่ายกล้องได้ เช่น ตั้ง IP สาย LAN เพิ่มเป็น `192.168.1.254/24` โดยไม่ใส่ gateway หากต้องการใช้กล้องอื่น ให้เปิด
    **Other camera** แล้วใส่หมายเลขกล้องหรือ URL แบบ RTSP/HTTP(S) และกด **Connect**
 3. เลือกโหมดวาดแล้วกด **Draw zone**:
    - **Rectangle:** คลิกและลากกรอบสี่เหลี่ยมตามปกติ

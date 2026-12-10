@@ -71,7 +71,7 @@ def create_app(settings=None, detector_factory=Detector):
         app.state.detector, app.state.store, app.state.monitor = detector, store, monitor
         app.state.clients = set()
         stopping = asyncio.Event()
-        signals = asyncio.create_task(follow_clip(monitor, adam_owner, stopping))
+        signals = asyncio.create_task(follow_clip(monitor, adam_owner, stopping, app.state.adam_alarm))
         try:
             yield
         finally:
@@ -259,7 +259,7 @@ def create_app(settings=None, detector_factory=Detector):
         old = app.state.store.zone(zone_id)
         changes = value.model_dump(exclude_unset=True)
         expected = changes.pop("expected_version", None)
-        nullable_fields = {"points", "speed_calibration", "max_speed_kmh"}
+        nullable_fields = {"points", "speed_calibration", "max_speed_kmh", "color"}
         if any(item is None for key, item in changes.items() if key not in nullable_fields):
             raise HTTPException(422, "Zone fields cannot be null")
         try:

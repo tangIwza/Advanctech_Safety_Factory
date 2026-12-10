@@ -3,11 +3,34 @@ import logging
 import secrets
 import time
 
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 from pymodbus.client import ModbusTcpClient
+from pydantic import BaseModel
 
 log = logging.getLogger(__name__)
 COILS = {1: 17, 2: 18, 3: 19, 4: 20, 5: 21}
+PPE_ALARM_DELAY_SECONDS = 8.0
+
+
+class AlarmSetting(BaseModel):
+    muted: bool
+
+
+class HardwareAlarm:
+    def __init__(self):
+        self.muted = False
+        self.updating = False
+
+    def filter(self, target):
+        return target - {1, 2} if self.muted else target
+
+
+def silence_alarm(client):
+    for channel in (1, 2):
+        write(client, channel, False)
+    reply = client.read_coils(address=COILS[1], count=2, device_id=1)
+    if reply is None or reply.isError() or len(reply.bits) < 2 or any(reply.bits[:2]):
+        raise IOError('DO1/DO2 OFF not confirmed')
 
 
 def write(client, channel, value):
@@ -52,12 +75,20 @@ class ClipSignal:
         self.outputs = set()
         self.last_frame = None
         self.clear_since = None
+        self.ppe_first_seen = {}
 
-    def frame(self, violations, forklift_zones, now):
+    def frame(self, violations, forklift_zones, now, ppe_versions=None):
         if self.last_frame is not None and now - self.last_frame >= 2:
             self.reset()
         self.last_frame = now
         target = set()
+        ppe_versions = ppe_versions or {}
+        missing = {(item['zone_id'], ppe_versions[item['zone_id']], item['track_id'])
+                   for item in violations if item['kind'] == 'missing_ppe'
+                   and item['zone_id'] in ppe_versions and item.get('track_id') is not None}
+        self.ppe_first_seen = {key: self.ppe_first_seen.get(key, now) for key in missing}
+        if any(now - first_seen >= PPE_ALARM_DELAY_SECONDS for first_seen in self.ppe_first_seen.values()):
+            target.update((1, 4))
         for item in violations:
             kind = item["kind"]
             if kind == "intrusion" and item["zone_id"] in forklift_zones:
@@ -81,7 +112,7 @@ class ClipSignal:
         return self.outputs.copy()
 
 
-async def follow_clip(monitor, owner, stopping):
+async def follow_clip(monitor, owner, stopping, alarm):
     client = None
     active = set()
     off_pending = False
@@ -91,7 +122,7 @@ async def follow_clip(monitor, owner, stopping):
             if not owner.locked() and time.monotonic() >= retry_at:
                 async with owner:
                     with monitor.lock:
-                        target = monitor.clip_signal.demand() if monitor.state == "running" else set()
+                        target = alarm.filter(monitor.clip_signal.demand()) if monitor.state == "running" else set()
                     if target != active or off_pending or (client and not target):
                         try:
                             if client is None:
@@ -100,7 +131,7 @@ async def follow_clip(monitor, owner, stopping):
                                     raise IOError("ADAM unreachable")
                                 await asyncio.to_thread(all_off, client)
                             with monitor.lock:
-                                target = monitor.clip_signal.demand() if monitor.state == "running" else set()
+                                target = alarm.filter(monitor.clip_signal.demand()) if monitor.state == "running" else set()
                             await asyncio.to_thread(apply_changes, client, active, target)
                             active = target
                             off_pending = False
@@ -118,7 +149,7 @@ async def follow_clip(monitor, owner, stopping):
                         if not active and client:
                             client.close()
                             client = None
-            elif owner.locked():
+            elif owner.locked() and not alarm.updating:
                 # Manual control initializes and clears all outputs itself.
                 if client:
                     client.close()
@@ -136,6 +167,37 @@ async def follow_clip(monitor, owner, stopping):
 
 def register_adam(app, settings):
     owner = asyncio.Lock()
+    alarm = HardwareAlarm()
+    app.state.adam_alarm = alarm
+
+    @app.get('/api/adam/alarm')
+    async def get_alarm():
+        return {'muted': alarm.muted}
+
+    @app.put('/api/adam/alarm')
+    async def set_alarm(value: AlarmSetting):
+        try:
+            await asyncio.wait_for(owner.acquire(), timeout=1)
+        except TimeoutError:
+            raise HTTPException(status_code=409, detail='ADAM is being controlled from another panel')
+        alarm.updating = True
+        try:
+            if value.muted:
+                client = ModbusTcpClient('10.0.0.1', port=502, timeout=3, retries=0)
+                try:
+                    if not await asyncio.to_thread(client.connect):
+                        raise IOError('ADAM unreachable')
+                    await asyncio.to_thread(silence_alarm, client)
+                except Exception as exc:
+                    log.warning('Unable to silence ADAM alarm: %s', exc)
+                    raise HTTPException(status_code=503, detail='Could not confirm DO1/DO2 are off')
+                finally:
+                    client.close()
+            alarm.muted = value.muted
+            return {'muted': alarm.muted}
+        finally:
+            alarm.updating = False
+            owner.release()
 
     @app.websocket("/ws/adam")
     async def control(socket: WebSocket):
@@ -175,7 +237,7 @@ def register_adam(app, settings):
                         await asyncio.to_thread(all_off, client)
                         active = set()
                     else:
-                        target = toggle_outputs(active, int(message))
+                        target = alarm.filter(toggle_outputs(active, int(message)))
                         await asyncio.to_thread(apply_changes, client, active, target)
                         active = target
             except WebSocketDisconnect:

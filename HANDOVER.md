@@ -7,7 +7,7 @@ AiCS monitors video for people, personal protective equipment (PPE), and entry i
 - Windows with Python 3.11 (64-bit), Node.js 22.12 or later, npm, and Git.
 - The custom YOLO checkpoint `best.pt` from the project owner or the [Kaggle run](https://www.kaggle.com/code/chonathuncheepsathis/advancetech-ppe), subject to access permissions. The checkpoint metadata and expected SHA-256 are in [models/best.metadata.json](models/best.metadata.json).
 - An NVIDIA GPU and current driver for CUDA acceleration, or use CPU. See [GPU setup](docs/GPU_SETUP.md).
-- For the configured NWP 561-IP camera shortcut, ONVIF Device Manager installed on the backend computer, Windows PowerShell, and network access to the camera. See the camera section below.
+- For the configured NWP 561-IP camera shortcut, network access to the camera; Windows additionally requires ONVIF Device Manager and PowerShell. See the camera section below.
 
 ## Install and run on Windows
 
@@ -30,11 +30,13 @@ For frontend development, start the backend in one terminal and run `npm run dev
 
 ## Cameras
 
-Select **Live camera** and click **Laptop webcam** for camera index 0 on the backend computer. The **IP camera** button is a shortcut for the original NWP 561-IP camera, using its ONVIF service at `192.168.1.234:16161` and ODM libraries at `C:\Program Files (x86)\Synesis\ODM`. The PowerShell helper is [.runtime/odm-camera-session.ps1](.runtime/odm-camera-session.ps1), and [backend/odm_camera.py](backend/odm_camera.py) runs it.
+Select **Live camera** and click **Laptop webcam** for camera index 0 on the backend computer. The **IP camera** button is a shortcut for the original NWP 561-IP camera, using its ONVIF service at `192.168.1.234:16161`. On macOS it queries ONVIF directly; on Windows it uses ODM libraries at `C:\Program Files (x86)\Synesis\ODM` via [.runtime/odm-camera-session.ps1](.runtime/odm-camera-session.ps1).
 
 On the original direct Ethernet setup, the laptop used `192.168.1.254/24` without a gateway. The camera and computer need reachable addresses on the same subnet. Camera addresses and adapter names may differ at a new site; update the helper and its validation before using this shortcut with another camera. The camera may require ONVIF credentials, which are not included. The **Other camera** control accepts a camera index or RTSP/HTTP(S) URL.
 
-If the IP camera fails, check its power, Ethernet link and IP address, then verify ONVIF Device Manager can find it. The shortcut reports disconnected Ethernet and retries failed ONVIF lookups. The shortcut was tested on the original NWP camera; availability and timing depend on the physical connection.
+If the IP camera fails, check its power, Ethernet link and IP address. On Windows, also verify ONVIF Device Manager can find it. The shortcut was tested on the original NWP camera; availability and timing depend on the physical connection.
+
+For an enabled PPE zone, a tracked person with missing required PPE must be observed continuously for 8 seconds before ADAM output DO4 (orange light) and DO1 (Alarm 1) are requested. The timer restarts if the person is no longer reported as missing PPE, their track changes, the zone is edited, the source changes, or monitoring pauses/stops. Visual alerts are immediate. The Input source mute control suppresses the audible DO1/DO2 outputs; the light can remain active. Continuous detection can still be wrong or interrupted by occlusion, so validate the camera view and detection results before relying on the physical warning.
 
 ## Vehicle pathways
 
