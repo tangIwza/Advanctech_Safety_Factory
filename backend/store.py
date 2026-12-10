@@ -49,6 +49,15 @@ class Store:
                 raise ValueError("Stored zone class schema differs from this model; migrate zones before changing class order")
             db.execute("INSERT OR REPLACE INTO meta VALUES ('class_schema', ?)", (schema,))
 
+        # Complete or roll back an upload deletion interrupted by a process exit.
+        with self.connection() as db:
+            for staged in self.uploads.glob("*.pending-delete"):
+                original = staged.with_suffix("")
+                if db.execute("SELECT 1 FROM videos WHERE filename=?", (original.name,)).fetchone():
+                    staged.replace(original)
+                else:
+                    staged.unlink()
+
     @contextmanager
     def connection(self):
         with self.lock:
@@ -114,6 +123,30 @@ class Store:
     def add_video(self, video_id, name, filename, size):
         with self.connection() as db:
             db.execute("INSERT INTO videos VALUES (?,?,?,?,?)", (video_id, name, filename, size, utc_now()))
+
+    def delete_video(self, video_id):
+        with self.lock:
+            staged = None
+            try:
+                with self.connection() as db:
+                    row = db.execute("SELECT filename FROM videos WHERE id=?", (video_id,)).fetchone()
+                    if not row:
+                        raise KeyError(video_id)
+                    filename = row["filename"]
+                    if Path(filename).name != filename:
+                        raise ValueError("Invalid stored video filename")
+                    original = self.uploads / filename
+                    db.execute("DELETE FROM zones WHERE source_id=?", (video_id,))
+                    db.execute("DELETE FROM videos WHERE id=?", (video_id,))
+                    if original.exists():
+                        staged = original.with_name(filename + ".pending-delete")
+                        original.rename(staged)
+            except Exception:
+                if staged and staged.exists():
+                    staged.replace(original)
+                raise
+            if staged:
+                staged.unlink(missing_ok=True)
 
     def add_alert(self, payload, snapshot):
         alert_id = uuid.uuid4().hex

@@ -88,7 +88,7 @@ export default function App() {
   const classes = useMemo(() => model ? [...model.classes, ...(model.vehicle_classes || []), ...(model.fire_classes || [])] : [], [model]);
   const alerts = packet?.alerts || [];
   const sourceId = packet?.source?.id;
-  const visibleManagedZones = zoneSource === sourceId ? zones : managedZones;
+  const visibleManagedZones = !zoneSource ? [] : zoneSource === sourceId ? zones : managedZones;
 
   const navigate = useCallback((value: Page) => {
     setPage(value); history.pushState({ page: value }, '', `#${value}`);
@@ -110,7 +110,7 @@ export default function App() {
   useEffect(() => { if (connection === 'unauthorized') setConnectionOpen(true); }, [connection]);
   useEffect(() => {
     if (sourceId && page === 'monitor') setZoneSource(sourceId);
-    else if (!zoneSource && videos[0]) setZoneSource(videos[0].id);
+    else if (zoneSource !== sourceId && !videos.some(video => video.id === zoneSource)) setZoneSource(sourceId || videos[0]?.id || '');
   }, [sourceId, videos, zoneSource, page]);
   const reloadVideos = async () => setVideos((await api<{ items: VideoSource[] }>('/api/videos')).items);
   const reloadZones = useCallback(async () => {

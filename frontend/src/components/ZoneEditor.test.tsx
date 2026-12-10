@@ -39,6 +39,17 @@ describe('dynamic zone PPE selection', () => {
     expect(save.mock.calls[0][0].required_class_ids).toEqual([6, 9]);
     expect(save.mock.calls[0][0].rect.x1).toBe(.1234);
   });
+  it('saves a worker walkway with the feet anchor and no PPE or speed rule', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<ZoneEditor {...props} onSave={save} />);
+    fireEvent.change(screen.getByLabelText('Person location inside the zone'), { target: { value: 'centroid' } });
+    fireEvent.click(screen.getByRole('button', { name: /Worker walkway/ }));
+    expect(screen.queryByRole('checkbox', { name: 'helmet' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Maximum speed (km/h)')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0][0]).toMatchObject({kind: 'worker_walkway', rect: props.rect, required_class_ids: [], anchor: 'feet'});
+  });
   it('clears PPE requirements in restricted-zone submissions', async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     render(<ZoneEditor {...props} onSave={save} />);

@@ -7,7 +7,7 @@ PATHWAY_CLASSES = {
     "truck_pathway": frozenset({"truck"}),
     "forklift_pathway": frozenset({"forklift"}),
 }
-ZoneKind = Literal["ppe", "restricted", "vehicle_pathway", "truck_pathway", "forklift_pathway", "fire_smoke"]
+ZoneKind = Literal["ppe", "restricted", "worker_walkway", "vehicle_pathway", "truck_pathway", "forklift_pathway", "fire_smoke"]
 
 
 class StrictModel(BaseModel):
@@ -78,6 +78,8 @@ class ZoneInput(StrictModel):
             raise ValueError("Select at least one required PPE class")
         if self.kind != "ppe" and self.required_class_ids:
             raise ValueError("Only PPE zones have PPE requirements")
+        if self.kind == "worker_walkway" and self.anchor != "feet":
+            raise ValueError("Worker walkways use the feet anchor")
         if self.speed_calibration is not None:
             if self.kind not in PATHWAY_CLASSES:
                 raise ValueError("Speed calibration is only available on vehicle pathways")

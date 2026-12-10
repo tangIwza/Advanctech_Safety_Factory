@@ -11,6 +11,8 @@ The two original, unedited MP4 files in `test_videos/ppe/` were obtained from Ö
 
 The source dataset's behavior categories are not PPE annotations. A fluorescent intervention vest visible in this footage is treated as the test target; whether any particular PPE is actually mandated by this factory is unknown. People are partly obscured or distant, so their complete equipment cannot always be verified.
 
+For the later per-person training and all-frame replay of the authorized-intervention clip, see the [reflective vest recording check](../training/authorized_vest/README.md). The observations below describe the original general-model baseline.
+
 ## Method
 
 The existing `models/best.pt` ten-class PPE model was used with the application's current confidence threshold of 0.25 and 640-pixel inference size. Frames were resized to 1280 × 720 by the application. The clips were uploaded to the local video library. For each clip, a new full-image PPE test zone required class 9 (`safety-vest`), using the person centroid. This is a hypothetical test rule, not a finding that the factory requires vests. Existing sources, zones, settings and model weights were preserved. Running the clips generated test events in Alert History.

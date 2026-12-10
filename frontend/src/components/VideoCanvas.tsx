@@ -107,7 +107,9 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
       } else if (typeof pixelsPerSecond === 'number' && Number.isFinite(pixelsPerSecond) && pixelsPerSecond >= 0) {
         speedLabel = ` · ${Math.round(pixelsPerSecond)} px/s`;
       }
-      label(`${item.class_name}${item.class_id >= 2000 || personIds.has(item.class_id) ? ` ${(item.confidence * 100).toFixed(0)}%` : ''}${speedLabel}`, x1*w, y1*h-20, color);
+      const vestLabel = item.vest_status && { wearing: 'ใส่เสื้อกั๊ก', not_wearing: 'ไม่ใส่เสื้อกั๊ก', unobservable: 'มองไม่เห็นเสื้อ' }[item.vest_status];
+      const displayName = vestLabel ?? (item.forklift_operator_of != null ? 'Forklift operator' : item.class_name);
+      label(`${displayName}${item.class_id >= 2000 || personIds.has(item.class_id) ? ` ${(item.confidence * 100).toFixed(0)}%` : ''}${speedLabel}`, x1*w, y1*h-20, color);
       if (item.track_id) { context.beginPath(); context.fillStyle=color; context.arc((x1+x2)*w/2,y2*h,3,0,Math.PI*2); context.fill(); }
     }
     const draggedRect=drag ? rectangle(drag.start,drag.end) : null;
@@ -138,7 +140,7 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
   const point=(event:React.PointerEvent<HTMLCanvasElement>)=>normalizedPoint(event.clientX,event.clientY,event.currentTarget.getBoundingClientRect());
   return <div className="bg-[#0b1520] overflow-hidden">
     <div className="px-4 py-2.5 flex items-center justify-between gap-2 border-b border-slate-700/60">
-      <div className="flex items-center gap-2 min-w-0"><span className={'h-1.5 w-1.5 rounded-full '+(frame?.packet.state==='running' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500')} /><span className="text-xs text-slate-300 truncate">{frame?.packet.source?.name || 'No source connected'}</span></div>
+      <div className="flex items-center gap-2 min-w-0"><span className={'h-1.5 w-1.5 rounded-full '+(frame?.packet.state==='running' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500')} /><span className="text-xs text-slate-300 truncate">{frame?.packet.source?.name || 'No source connected'}</span>{frame?.packet.source?.clip_model && <Badge>{frame.packet.source.clip_model_kind === 'firetrace' ? 'Clip-trained · Person, fire & smoke' : frame.packet.source.clip_model_kind === 'vest' ? 'Clip-trained · Vest detection' : 'Clip-trained · Person & forklift'}</Badge>}</div>
       <div className="flex items-center gap-2">{drawing && <Badge tone="blue"><MousePointer2 size={11} />{drawingMode==='polygon' ? 'Polygon / Pen' : 'Rectangle'}</Badge>}<button className="p-1 text-slate-400 hover:text-white" aria-label="Fullscreen video" onClick={()=>wrapper.current?.requestFullscreen()}><Maximize2 size={15} /></button></div>
     </div>
     <div ref={wrapper} className="relative w-full bg-[#0b1520]" style={{aspectRatio:frame ? frame.packet.width+'/'+frame.packet.height : '16/9'}}>

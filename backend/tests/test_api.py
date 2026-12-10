@@ -129,3 +129,27 @@ def test_chunked_upload_cannot_bypass_the_request_limit(client):
         yield b'\r\n--limit--\r\n'
     response = client.post('/api/videos', content=chunks(), headers={'Content-Type':'multipart/form-data; boundary=limit'})
     assert response.status_code == 413
+
+
+def test_delete_video_protects_playback_and_keeps_alert_history(client, video_bytes):
+    first, second, other = [client.post('/api/videos', files={'file': (name + '.mp4', video_bytes, 'video/mp4')}).json()['id']
+                            for name in ('first', 'second', 'other')]
+    store = client.app.state.store
+    zone = client.post('/api/zones', json=zone_payload(first)).json()
+    (store.snapshots / 'saved.jpg').write_bytes(b'snapshot')
+    alert = store.add_alert({'source_id':first, 'zone_id':zone['id'], 'kind':'missing_ppe'}, 'saved.jpg')
+    response = client.post('/api/stream/start', json={'kind':'video', 'video_ids':[first, second], 'loop':True})
+    assert response.status_code == 200
+    assert client.delete('/api/videos/' + first).status_code == 409
+    assert client.post('/api/stream/pause').status_code == 200
+    assert client.delete('/api/videos/' + second).status_code == 409
+    assert client.delete('/api/videos/' + other).status_code == 204
+    assert client.post('/api/stream/stop').status_code == 200
+    assert client.delete('/api/videos/' + first).status_code == 204
+    assert not (store.uploads / (first + '.mp4')).exists()
+    assert store.zones(first) == []
+    assert client.get('/api/status').json()['source'] is None
+    assert client.get('/api/alerts/' + alert + '/snapshot').content == b'snapshot'
+    assert [r['id'] for r in store.videos()] == [second]
+    assert client.delete('/api/videos/' + first).status_code == 404
+    assert client.delete('/api/videos/sample-video').status_code == 409

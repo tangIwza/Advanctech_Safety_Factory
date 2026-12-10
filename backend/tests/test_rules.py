@@ -71,6 +71,28 @@ def test_feet_and_centroid_anchors_are_distinct():
     assert not inside(person, zone.model_copy(update={"anchor": "centroid"}))
 
 
+def test_worker_walkways_allow_any_enabled_path_and_its_edges():
+    left = make_zone("worker_walkway", rect=Rect(x1=0, y1=.5, x2=.4, y2=.9))
+    right = make_zone("worker_walkway", shape="polygon",
+                      points=[{"x": .6, "y": .5}, {"x": 1, "y": .5}, {"x": 1, "y": .9}]
+                      ).model_copy(update={"id": "right"})
+    # Feet on the left rectangle edge, inside the triangle, and outside the triangle inside its bounds.
+    people = [Detection(0, "person", .9, (.3, .1, .5, .7), 1),
+              Detection(0, "person", .9, (.84, .2, .96, .6), 2),
+              Detection(0, "person", .9, (.67, .2, .73, .8), 3)]
+    items = people + [Detection(1001, "forklift", .9, (0, 0, .1, .1), -1)]
+    result = evaluate_zones(items, [left, right], {0}, set())
+    assert [(v["kind"], v["zone_id"], v["track_id"]) for v in result["violations"]] == [
+        ("outside_walkway", "right", 3)]
+    assert [z["occupancy"] for z in result["zone_results"]] == [1, 1]
+    assert [z["violation_count"] for z in result["zone_results"]] == [0, 1]
+    assert result["zone_results"][1]["violating_track_ids"] == [3]
+    disabled = right.model_copy(update={"enabled": False})
+    assert evaluate_zones(people, [disabled], {0}, set())["violations"] == []
+    result = evaluate_zones(people, [disabled, left], {0}, set())
+    assert [v["track_id"] for v in result["violations"]] == [2, 3]
+
+
 def test_disabled_zones_do_not_alert():
     result = evaluate_zones(example_detections(), [make_zone(enabled=False)], {0}, {6,9})
     assert not result["violations"] and result["zone_results"][0]["occupancy"] == 0

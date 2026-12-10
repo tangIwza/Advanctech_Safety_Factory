@@ -50,6 +50,71 @@ def test_pathway_detects_people_and_uses_polygon_shape():
     assert result["violations"][0]["kind"] == "intrusion"
 
 
+@pytest.mark.parametrize("lane", ["vehicle_pathway", "forklift_pathway"])
+def test_confirmed_cab_operator_and_pedestrian_in_same_lane(lane):
+    forklift = Detection(1001, "forklift", .92, (.25, .26, .65, .76), -1)
+    driver = Detection(0, "person", .91, (.36, .33, .44, .49), 1, operator_candidate=True)
+    worker = Detection(0, "person", .9, (.6, .40, .70, .75), 2)
+    zone = pathway(kind=lane, speed_calibration={"width_m": 6, "length_m": 6}, max_speed_kmh=5)
+    forklift.motion = VehicleMotion((.35, .5), (.45, .5), .5)
+    result = evaluate([worker, driver, forklift], {}, zone)
+    assert {p["track_id"] for p in result["people"]} == {1, 2}
+    assert [(v["kind"], v["track_id"]) for v in result["violations"]] == [
+        ("intrusion", 2), ("vehicle_overspeed", -1)]
+    assert driver.public()["forklift_operator_of"] == -1
+    assert driver.public()["class_name"] == "person"
+    assert "forklift_operator_of" not in worker.public()
+
+    # The same track is a pedestrian as soon as it leaves the cab.
+    driver.bbox = (.31, .44, .41, .75)
+    assert evaluate([driver, forklift], {}, pathway(kind=lane))["violations"][0]["track_id"] == 1
+    assert "forklift_operator_of" not in driver.public()
+
+
+def test_overlap_alone_or_ambiguous_vehicle_does_not_exempt_anyone():
+    forklift = Detection(1001, "forklift", .92, (.25, .26, .65, .76), -1)
+    person = Detection(0, "person", .94, (.36, .33, .44, .49), 1)
+    assert evaluate([person, forklift], {})["violations"][0]["track_id"] == 1
+    person.operator_candidate = True
+    weak = replace(person, confidence=.35)
+    assert evaluate([weak, forklift], {})["violations"][0]["track_id"] == 1
+    for vehicles in ([], [forklift, replace(forklift, track_id=-2)]):
+        assert evaluate([person, *vehicles], {})["violations"][0]["track_id"] == 1
+        assert person.forklift_operator_of is None
+    second = replace(person, track_id=2)
+    assert {v["track_id"] for v in evaluate([person, second, forklift], {})["violations"]} == {1, 2}
+
+
+def test_operator_exemption_applies_only_to_pedestrian_rules():
+    forklift = Detection(1001, "forklift", .9, (.25, .26, .65, .76), -1)
+    driver = Detection(0, "person", .9, (.36, .33, .44, .49), 1, operator_candidate=True)
+    zones = [pathway(kind="worker_walkway", rect={"x1": 0, "y1": 0, "x2": .1, "y2": .1}),
+             pathway(kind="restricted").model_copy(update={"id": "restricted"}),
+             pathway(kind="ppe", required_class_ids=[6]).model_copy(update={"id": "ppe"})]
+    result = evaluate_zones([driver, forklift], zones, {0}, {6})
+    assert [v["kind"] for v in result["violations"]] == ["intrusion", "missing_ppe"]
+    assert all(v["track_id"] == 1 for v in result["violations"])
+
+
+def test_operator_only_does_not_create_an_event_or_request_lane_alarm(settings):
+    store = Store(settings, NAMES)
+    config = pathway(kind="forklift_pathway")
+    store.create_zone(ZoneInput.model_validate(config.model_dump(exclude={"id", "version", "updated_at"})))
+    monitor = Monitor(settings, FakeDetector(settings), store)
+    monitor.source = {"id": "test-video", "name": "Fixture", "kind": "video", "loop": False}
+    frame = np.zeros((100, 100, 3), dtype=np.uint8)
+    forklift = Detection(1001, "forklift", .9, (.25, .26, .65, .76), -1)
+    driver = Detection(0, "person", .9, (.36, .33, .44, .49), 1, operator_candidate=True)
+    monitor._evaluate(frame, [driver, forklift], emit=True, advance_fire=True)
+    assert store.alerts()["total"] == 0
+    assert not monitor.clip_signal.outputs.intersection({1, 4})
+
+    pedestrian = Detection(0, "person", .9, (.64, .4, .72, .7), 2)
+    monitor._evaluate(frame, [driver, forklift, pedestrian], emit=True, advance_fire=True)
+    assert [a["track_id"] for a in store.alerts()["items"]] == [2]
+    assert monitor.clip_signal.outputs == {1, 4}
+
+
 def test_disappearing_or_new_track_does_not_count_as_exit(settings):
     store = Store(settings, NAMES)
     zone = store.create_zone(ZoneInput.model_validate(pathway().model_dump(exclude={"id", "version", "updated_at"})))
