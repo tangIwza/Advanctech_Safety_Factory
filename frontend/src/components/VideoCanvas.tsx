@@ -61,7 +61,6 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
     const offenders=new Set(packet?.violations.map(item=>item.track_id));
     const alarmZones=new Set(packet?.violations.map(item=>item.zone_id));
     const classColors = new Map(classes.map(item => [item.id, item.color]));
-    const personIds = new Set(classes.filter(item => item.kind === 'person').map(item => item.id));
     const label=(text:string,x:number,y:number,color:string) => {
       context.font='600 11px ui-sans-serif, system-ui, sans-serif';
       const width=Math.min(w-8,context.measureText(text).width+12);
@@ -94,6 +93,7 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
     }
     context.globalAlpha=1;
     for (const item of packet?.detections || []) {
+      if (item.vest_status === 'unobservable') continue;
       const [x1,y1,x2,y2]=item.bbox;
       const bad=item.track_id!==null && offenders.has(item.track_id);
       const color=item.class_id === 2000 ? '#ea580c' : item.class_id === 2001 ? '#1d91e1' : bad ? '#ef4444' : classColors.get(item.class_id) || '#22c55e';
@@ -107,9 +107,9 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
       } else if (typeof pixelsPerSecond === 'number' && Number.isFinite(pixelsPerSecond) && pixelsPerSecond >= 0) {
         speedLabel = ` · ${Math.round(pixelsPerSecond)} px/s`;
       }
-      const vestLabel = item.vest_status && { wearing: 'ใส่เสื้อกั๊ก', not_wearing: 'ไม่ใส่เสื้อกั๊ก', unobservable: 'มองไม่เห็นเสื้อ' }[item.vest_status];
-      const displayName = vestLabel ?? (item.forklift_operator_of != null ? 'Forklift operator' : item.class_name);
-      label(`${displayName}${item.class_id >= 2000 || personIds.has(item.class_id) ? ` ${(item.confidence * 100).toFixed(0)}%` : ''}${speedLabel}`, x1*w, y1*h-20, color);
+      const displayName = item.forklift_operator_of != null ? 'Forklift operator' : item.class_name;
+      const confidence = item.class_id >= 2000 ? ` ${(item.confidence * 100).toFixed(0)}%` : '';
+      label(`${displayName}${confidence}${speedLabel}`, x1*w, y1*h-20, color);
       if (item.track_id) { context.beginPath(); context.fillStyle=color; context.arc((x1+x2)*w/2,y2*h,3,0,Math.PI*2); context.fill(); }
     }
     const draggedRect=drag ? rectangle(drag.start,drag.end) : null;

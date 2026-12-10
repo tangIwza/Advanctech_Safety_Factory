@@ -13,7 +13,7 @@ import numpy as np
 from .adam import ClipSignal
 from .clip_models import recording_profile
 from .config import ROOT
-from .rules import PersonTracker, area, evaluate_zones, intersection
+from .rules import PersonTracker, area, evaluate_zones, inside, intersection
 from .schemas import PATHWAY_CLASSES
 from .store import ConflictError, utc_now
 from .vehicle_detector import VEHICLE_CLASS_IDS, VehicleDetector
@@ -52,7 +52,7 @@ def fire_video_skips(source_fps, carry, target_fps=FIRE_VIDEO_SAMPLE_FPS):
     return skip, carry - skip
 
 
-def display_detections(detections, person_ids, association_threshold):
+def display_detections(detections, person_ids, association_threshold, *, zones=None):
     """Only display shoe boxes that could be associated with a detected person.
 
     Keep the original detections for rule evaluation. A missed person can also
@@ -63,6 +63,12 @@ def display_detections(detections, person_ids, association_threshold):
     displayed = []
     for item in detections:
         name = item.class_name.lower().strip().replace('_', '-').replace(' ', '-')
+        if zones is not None and name in {'shoes', 'safety-shoes', 'safety-vest'}:
+            required_zones = [z for z in zones if z.enabled and z.kind == "ppe" and item.class_id in z.required_class_ids]
+            if not any(inside(person, z) for person in detections if person.class_id in person_ids
+                       and intersection(item.bbox, person.bbox) >= association_threshold * area(item.bbox)
+                       for z in required_zones):
+                continue
         if name in {'shoes', 'safety-shoes'}:
             item_area = area(item.bbox)
             if item_area <= 0 or not any(
@@ -151,6 +157,7 @@ class Monitor:
         self.vehicle_detectors = {}
         self.clip_detector = None
         self.clip_profile = None
+        self.optional_ppe_ids = {i for i, name in detector.names.items() if name in {"safety-vest", "shoes", "safety-shoes"}}
         self.vest_class_id = next((i for i,name in detector.names.items() if name == "safety-vest"), None)
         self.vehicle_states = {}
         self.vehicle_zone_signatures = {}
@@ -379,7 +386,7 @@ class Monitor:
                 fire_zones = any(zone.enabled and zone.kind == "fire_smoke" for zone in zones)
                 view_step = inset_step(frame) if source.get("clip_model_kind") == "firetrace" else 0
                 detections, vehicles, hazards, inference_ms = self._predict_frame(
-                    source, frame, options.confidence, options.smoke_confidence, vehicle_classes, fire_zones, view_step=view_step)
+                    source, frame, options.confidence, options.smoke_confidence, vehicle_classes, fire_zones, view_step=view_step, excluded_ppe=self._excluded_ppe(zones))
                 if self.stop_event.is_set():
                     break
                 if self.paused.is_set():
@@ -459,19 +466,23 @@ class Monitor:
             self.clip_profile = profile
         return self.clip_detector
 
-    def _predict_frame(self, source, frame, confidence, smoke_confidence, vehicle_classes, fire_enabled, *, view_step=None):
+    def _excluded_ppe(self, zones):
+        required = {i for z in zones if z.enabled and z.kind == "ppe" for i in z.required_class_ids}
+        return self.optional_ppe_ids - required
+
+    def _predict_frame(self, source, frame, confidence, smoke_confidence, vehicle_classes, fire_enabled, *, view_step=None, excluded_ppe=frozenset()):
         if source.get("clip_model_kind") == "firetrace":
             clean = analysis_frame(frame, inset_step(frame) if view_step is None else view_step)
             model = self._clip_model(source["clip_model"], FIRE_CLASS_IDS)
             local, local_ms = model.predict(clean, confidence)
-            detections, ppe_ms = self.detector.predict(clean, confidence, include_people=False)
+            detections, ppe_ms = self.detector.predict(clean, confidence, include_people=False, excluded_ppe=excluded_ppe)
             detections.extend(item for item in local if item.class_id in self.detector.person_ids)
             hazards = [item for item in local if fire_enabled and item.class_name in FIRE_CLASS_IDS
                        and item.confidence >= max(.35, smoke_confidence if item.class_name == "smoke" else 0)]
             vehicles, vehicle_ms = self._predict_vehicles(vehicle_classes, clean, confidence)
             return detections, vehicles, hazards, local_ms + ppe_ms + vehicle_ms
 
-        detections, vehicles, elapsed = self._predict_people_and_vehicles(source, frame, confidence, vehicle_classes)
+        detections, vehicles, elapsed = self._predict_people_and_vehicles(source, frame, confidence, vehicle_classes, excluded_ppe)
         hazards = []
         if fire_enabled:
             if self.fire_detector is None:
@@ -481,25 +492,27 @@ class Monitor:
             elapsed += fire_ms
         return detections, vehicles, hazards, elapsed
 
-    def _predict_people_and_vehicles(self, source, frame, confidence, vehicle_classes):
+    def _predict_people_and_vehicles(self, source, frame, confidence, vehicle_classes, excluded_ppe):
         profile = source.get("clip_model")
-        if source.get("clip_model_kind") == "vest":
+        if source.get("clip_model_kind") == "vest" and self.vest_class_id in excluded_ppe:
+            profile = None
+        if profile and source.get("clip_model_kind") == "vest":
             model = self._clip_model(profile, {})
             local, elapsed = model.predict(frame, confidence)
-            other, ppe_ms = self.detector.predict(frame, confidence, include_people=False)
+            other, ppe_ms = self.detector.predict(frame, confidence, include_people=False, excluded_ppe=excluded_ppe)
             local.extend(item for item in other if item.class_id != self.vest_class_id)
             vehicles, vehicle_ms = self._predict_vehicles(vehicle_classes, frame, confidence)
             return local, vehicles, elapsed + ppe_ms + vehicle_ms
         if profile:
             person_id = min(self.detector.person_ids)
             model = self._clip_model(profile, {"forklift": VEHICLE_CLASS_IDS["forklift"]})
-            detections, elapsed = self.detector.predict(frame, confidence, include_people=False)
+            detections, elapsed = self.detector.predict(frame, confidence, include_people=False, excluded_ppe=excluded_ppe)
             local, local_ms = model.predict(frame, confidence)
             detections.extend(item for item in local if item.class_id == person_id)
             forklifts = [item for item in local if item.class_name == "forklift"]
             vehicles, vehicle_ms = self._predict_vehicles(vehicle_classes - {"forklift"}, frame, confidence)
             return detections, forklifts + vehicles, elapsed + local_ms + vehicle_ms
-        detections, elapsed = self.detector.predict(frame, confidence)
+        detections, elapsed = self.detector.predict(frame, confidence, excluded_ppe=excluded_ppe)
         vehicles, vehicle_ms = self._predict_vehicles(vehicle_classes, frame, confidence)
         return detections, vehicles, elapsed + vehicle_ms
 
@@ -605,7 +618,7 @@ class Monitor:
             snapshot = None
             if newcomers:
                 snapshot = uuid.uuid4().hex + '.jpg'
-                shown = display_detections(detections, self.detector.person_ids, options.association_threshold)
+                shown = display_detections(detections, self.detector.person_ids, options.association_threshold, zones=zones)
                 annotated = draw_overlay(frame, shown, zones, evaluation)
                 ok, buffer = cv2.imencode('.jpg', annotated, [cv2.IMWRITE_JPEG_QUALITY, 85])
                 if ok:
@@ -655,7 +668,7 @@ class Monitor:
         with self.evaluation_lock, self.lock:
             zones = self.store.zones(self.source["id"]) if self.source else []
             shown = display_detections(self.detections, self.detector.person_ids,
-                                       self.store.monitor_settings().association_threshold)
+                                       self.store.monitor_settings().association_threshold, zones=zones)
             counts = dict.fromkeys([*self.detector.names.values(), "truck", "forklift", "fire", "smoke"], 0)
             for detection in shown:
                 counts[detection.class_name] += 1

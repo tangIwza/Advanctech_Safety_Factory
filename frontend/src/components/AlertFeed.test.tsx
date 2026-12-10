@@ -51,6 +51,6 @@ it('shows a separate alert when a person is near smoke', () => {
 
 it('shows who is missing a reflective vest', () => {
   renderAlert({ ...event, kind: 'missing_ppe', track_id: 2, missing_class_ids: [9], missing_classes: ['safety-vest'] });
-  expect(screen.getByText('ไม่ใส่เสื้อกั๊กสะท้อนแสง')).toBeInTheDocument();
+  expect(screen.getByText('No safety vest')).toBeInTheDocument();
   expect(screen.getByText(/Person #2/)).toBeInTheDocument();
 });
