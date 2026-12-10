@@ -31,7 +31,7 @@ export function alertDetails(alert: Alert) {
   }
   return {
     title: alert.kind === 'missing_ppe' && alert.missing_classes.length === 1 && alert.missing_classes[0] === 'safety-vest'
-      ? 'ไม่ใส่เสื้อกั๊กสะท้อนแสง' : titles[alert.kind],
+      ? 'No safety vest' : titles[alert.kind],
     entity,
     speed: speeds.join(' · '),
   };

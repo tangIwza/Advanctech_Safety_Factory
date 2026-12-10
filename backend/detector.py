@@ -87,7 +87,7 @@ class Detector:
     def _predict_boxes(self, model, frame, confidence, outputs, iou, image_size, appearance=None):
         height, width = frame.shape[:2]
         result = model.predict(frame, conf=confidence, iou=iou, imgsz=image_size,
-                               device=self.device, max_det=100, verbose=False)[0]
+                               classes=list(outputs), device=self.device, max_det=100, verbose=False)[0]
         detections = []
         if result.boxes is not None:
             for row in result.boxes.data.cpu().tolist():
@@ -101,9 +101,10 @@ class Detector:
                 detections.append(Detection(class_id, self.names[class_id], float(score), box))
         return detections
 
-    def predict(self, frame, confidence, *, include_people=True):
+    def predict(self, frame, confidence, *, include_people=True, excluded_ppe=frozenset()):
         start = time.perf_counter()
-        detections = self._predict_boxes(self.model, frame, confidence, self.base_outputs, .70, self.settings.image_size)
+        outputs = {k: v for k, v in self.base_outputs.items() if v not in excluded_ppe}
+        detections = self._predict_boxes(self.model, frame, confidence, outputs, .70, self.settings.image_size)
         if self.person_detector or not include_people:
             detections = [item for item in detections if item.class_id not in self.person_ids]
         if self.glove_model is not None:

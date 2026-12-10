@@ -16,7 +16,7 @@ class RecordingDetector(FakeDetector):
         self.monitor = None
         self.seen = []
 
-    def predict(self, frame, confidence):
+    def predict(self, frame, confidence, *, excluded_ppe=frozenset()):
         source_id = self.monitor.source['id']
         self.seen.append((source_id, [zone.name for zone in self.monitor.store.zones(source_id)]))
         return [], 0.1

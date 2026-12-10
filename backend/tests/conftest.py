@@ -31,8 +31,8 @@ class FakeDetector:
                 "classes": [{"id": key, "name": value, "kind": classify_name(value), "color": "#3b82f6"} for key,value in self.names.items()],
                 "person_class_ids": [0], "ppe_class_ids": sorted(self.ppe_ids), "training": None}
 
-    def predict(self, frame, confidence):
-        return [item for item in example_detections() if item.confidence >= confidence], 1.0
+    def predict(self, frame, confidence, *, excluded_ppe=frozenset()):
+        return [item for item in example_detections() if item.confidence >= confidence and item.class_id not in excluded_ppe], 1.0
 
 
 @pytest.fixture

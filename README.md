@@ -1,12 +1,18 @@
 # AiCS · Smart Safety & PPE Monitoring
 
-## คลิป CCTV สำหรับทดสอบ
+## คลิปสำหรับเปิดโชว์ในงานหลัก
 
-ดาวน์โหลดคลิป PPE, ไฟ/ควัน, forklift และคนเดินได้จาก
-[Google Drive ของโปรเจกต์](https://drive.google.com/drive/folders/17b1nY5JS2-yTVcnMT7MbA6XdclLn1lww?usp=sharing)
-โดยใช้บัญชีที่มีสิทธิ์เข้าถึง คำอธิบายแต่ละคลิป วิธีทดสอบความเร็วทางตรง/ทางโค้ง
-คนเดินข้ามถนน ผลที่ทดสอบ และสิ่งที่เพิ่มใน branch อยู่ใน
-[docs/CCTV_CLIPS_TH.md](docs/CCTV_CLIPS_TH.md)
+**ดาวน์โหลดเฉพาะ 5 ไฟล์ในตารางนี้ก็พอสำหรับงานหลัก** ตารางเรียงตาม Video playlist บนหน้า Live Monitoring ใช้ไฟล์ MP4 ต้นฉบับเพื่อให้เว็บเลือกโปรไฟล์ตรวจจับได้ตรงกับคลิป [เปิด Google Drive ของโปรเจกต์](https://drive.google.com/drive/folders/17b1nY5JS2-yTVcnMT7MbA6XdclLn1lww?usp=sharing)
+
+| ลำดับ | ชื่อไฟล์ | สิ่งที่ใช้โชว์ |
+| --- | --- | --- |
+| 1 | `factory_forklift_turn_7_te1.mp4` | ดูความเร็วรถยกขณะเข้าโค้ง และแยกคนขับจากคนเดิน |
+| 2 | [02_forklift_loaded_20s.mp4](https://drive.google.com/file/d/173M_ArcZMibmMDU7cIKwHqDx6zVriRqt/view?usp=drivesdk) | ติดตามรถยกที่บรรทุกของ พร้อมตรวจคนเดินใกล้ทางข้าม |
+| 3 | [01_forklift_crossing_20s.mp4](https://drive.google.com/file/d/1LNBrSpbsSiZvQUdzptkEIkPsi33B1sOk/view?usp=drivesdk) | ดูรถยกเลี้ยวผ่านทางข้าม และตรวจคนเดินที่เข้าเขตทางรถ |
+| 4 | [factory_cctv_authorized_5_te10.mp4](https://drive.google.com/file/d/1UHCzicov9krON0ZkvOFifbKNSx13oB7m/view?usp=drivesdk) | ตรวจเสื้อสะท้อนแสงรายคน และแจ้งเตือนเมื่อพบคนที่ไม่ได้สวม |
+| 5 | [firetrace-cnc-cctv-08-27.mp4](https://drive.google.com/file/d/1eNudL_IP3W-U85I_o9FbF-kviBhK2S_B/view?usp=drivesdk) | ดูการตรวจไฟและกลุ่มควันบริเวณเครื่อง CNC พร้อมแจ้งเตือนเมื่อมีคนเข้าใกล้ |
+
+ในหน้า **Live Monitoring → Video file** ใช้ **Upload & play video** เพื่อเพิ่มคลิปที่ยังไม่มีในคลัง จากนั้นเลือกทั้ง 5 คลิปตามลำดับในตาราง ติ๊ก **Loop playlist** แล้วกด **Start monitoring** หรือ **Switch / restart** เพื่อเล่นวนทั้งชุด [คู่มือทดสอบ CCTV](docs/CCTV_CLIPS_TH.md)
 
 ## สิ่งที่เพิ่มใน branch นี้
 
