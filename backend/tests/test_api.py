@@ -77,7 +77,10 @@ def test_stream_pair_alerts_snapshots_ack_and_hot_zone_edit(client, video_bytes)
         assert status['state'] == 'paused'
         assert all(item['zone_id'] != ppe['id'] for item in status['violations'])
         assert client.delete('/api/zones/' + restricted['id']).status_code == 204
-        assert client.get('/api/status').json()['violations'] == []
+        cleared = client.get('/api/status').json()
+        assert cleared['has_frame'] and not cleared['violations']
+        assert not cleared['people'] and not cleared['detections']
+        assert not any(cleared['counts'].values()) and cleared['active_alert_count'] == 0
         assert client.post('/api/stream/resume').status_code == 200
         assert client.post('/api/stream/stop').status_code == 200
         assert client.get('/api/status').json()['state'] == 'stopped'

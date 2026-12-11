@@ -107,7 +107,7 @@ class Detector:
         detections = self._predict_boxes(self.model, frame, confidence, outputs, .70, self.settings.image_size)
         if self.person_detector or not include_people:
             detections = [item for item in detections if item.class_id not in self.person_ids]
-        if self.glove_model is not None:
+        if self.glove_model is not None and self.glove_id not in excluded_ppe:
             gloves = self._predict_boxes(self.glove_model, frame, confidence, {0: self.glove_id}, .45, self.glove_image_size, self.glove_appearance)
             detections.extend(gloves)
         if self.person_detector and include_people:

@@ -20,6 +20,7 @@ from .vehicle_detector import VEHICLE_CLASS_IDS, VehicleDetector
 from .vehicle_tracking import VehicleTracker
 from .fire_detector import FIRE_CLASS_IDS, FireSmokeDetector
 from .loaded_crossing import LoadedCrossingDetector
+from .glasses_detector import GlassesDetector
 from .vest_detector import VestDetector
 from .firetrace_detector import FiretraceDetector
 from .firetrace_view import analysis_frame, camera_box, inset_step, update_view_tracks
@@ -157,8 +158,8 @@ class Monitor:
         self.vehicle_detectors = {}
         self.clip_detector = None
         self.clip_profile = None
-        self.optional_ppe_ids = {i for i, name in detector.names.items() if name in {"safety-vest", "shoes", "safety-shoes"}}
         self.vest_class_id = next((i for i,name in detector.names.items() if name == "safety-vest"), None)
+        self.glasses_class_id = next((i for i, name in detector.names.items() if name == "glasses"), None)
         self.vehicle_states = {}
         self.vehicle_zone_signatures = {}
         self.frame_id = 0
@@ -200,7 +201,9 @@ class Monitor:
                 profile = recording_profile(self.settings.data_dir, path)
                 if profile:
                     source["clip_model"] = profile
-                    if profile.endswith(".firetrace.pt"):
+                    if profile.endswith(".glasses.pt"):
+                        source["clip_model_kind"] = "glasses"
+                    elif profile.endswith(".firetrace.pt"):
                         source["clip_model_kind"] = "firetrace"
                     elif profile.endswith(".vest.pt"):
                         source["clip_model_kind"] = "vest"
@@ -384,14 +387,23 @@ class Monitor:
                 zones = self.store.zones(source["id"])
                 vehicle_classes = {name for zone in zones if zone.enabled for name in PATHWAY_CLASSES.get(zone.kind, ())}
                 fire_zones = any(zone.enabled and zone.kind == "fire_smoke" for zone in zones)
-                view_step = inset_step(frame) if source.get("clip_model_kind") == "firetrace" else 0
-                detections, vehicles, hazards, inference_ms = self._predict_frame(
-                    source, frame, options.confidence, options.smoke_confidence, vehicle_classes, fire_zones, view_step=view_step, excluded_ppe=self._excluded_ppe(zones))
+                view_step = 0
+                detections, vehicles, hazards, inference_ms = [], [], [], 0.0
+                if any(zone.enabled for zone in zones):
+                    if source.get("clip_model_kind") == "firetrace":
+                        view_step = inset_step(frame)
+                    detections, vehicles, hazards, inference_ms = self._predict_frame(
+                        source, frame, options.confidence, options.smoke_confidence, vehicle_classes,
+                        fire_zones, view_step=view_step,
+                        excluded_ppe=self._excluded_ppe(zones))
                 if self.stop_event.is_set():
                     break
                 if self.paused.is_set():
                     continue
                 with self.evaluation_lock:
+                    # A zone may have changed during inference. Discard stale results.
+                    if zones != self.store.zones(source["id"]):
+                        continue
                     self.vehicle_tracker.update(vehicles, capture_time, w, h)
                     detections.extend(vehicles)
                     update_view_tracks(self.fire_tracker, hazards, view_step, time.monotonic(),
@@ -450,7 +462,9 @@ class Monitor:
             outputs = {"person": (person_id, self.detector.names[person_id]),
                        **{name: (class_id, name) for name, class_id in classes.items()}}
             weights = self.settings.data_dir / "clip_models" / profile
-            if profile.endswith(".vest.pt"):
+            if profile.endswith(".glasses.pt"):
+                self.clip_detector = GlassesDetector(weights, self.detector.device, outputs)
+            elif profile.endswith(".vest.pt"):
                 if self.vest_class_id is None:
                     raise ValueError("The vest recording requires a safety-vest class")
                 self.clip_detector = VestDetector(weights, self.detector.device, outputs["person"],
@@ -468,7 +482,7 @@ class Monitor:
 
     def _excluded_ppe(self, zones):
         required = {i for z in zones if z.enabled and z.kind == "ppe" for i in z.required_class_ids}
-        return self.optional_ppe_ids - required
+        return self.detector.ppe_ids - required
 
     def _predict_frame(self, source, frame, confidence, smoke_confidence, vehicle_classes, fire_enabled, *, view_step=None, excluded_ppe=frozenset()):
         if source.get("clip_model_kind") == "firetrace":
@@ -496,6 +510,21 @@ class Monitor:
         profile = source.get("clip_model")
         if source.get("clip_model_kind") == "vest" and self.vest_class_id in excluded_ppe:
             profile = None
+        if source.get("clip_model_kind") == "glasses" and self.glasses_class_id in excluded_ppe:
+            profile = None
+        if profile and source.get("clip_model_kind") == "glasses":
+            if self.glasses_class_id is None:
+                raise ValueError("The glasses recordings require a glasses class")
+            model = self._clip_model(profile, {"glasses": self.glasses_class_id})
+            local, elapsed = model.predict(frame, confidence)
+            extra = self.detector.ppe_ids - excluded_ppe - {self.glasses_class_id}
+            if extra:
+                other, ppe_ms = self.detector.predict(frame, confidence, include_people=False,
+                                                      excluded_ppe=self.detector.ppe_ids - extra)
+                local.extend(item for item in other if item.class_id in extra)
+                elapsed += ppe_ms
+            vehicles, vehicle_ms = self._predict_vehicles(vehicle_classes, frame, confidence)
+            return local, vehicles, elapsed + vehicle_ms
         if profile and source.get("clip_model_kind") == "vest":
             model = self._clip_model(profile, {})
             local, elapsed = model.predict(frame, confidence)
@@ -653,6 +682,18 @@ class Monitor:
     def refresh(self, rules_changed=False):
         with self.evaluation_lock:
             if self.last_frame is not None:
+                zones = self.store.zones(self.source["id"])
+                if not any(zone.enabled for zone in zones):
+                    self.detections = []
+                    self.inference_ms = 0.0
+                    self.clip_signal.reset()
+                    self.tracker = PersonTracker()
+                    self.vehicle_tracker = VehicleTracker()
+                    self.fire_tracker = PersonTracker(class_aware=True)
+                    self._clear_gates()
+                else:
+                    excluded = self._excluded_ppe(zones)
+                    self.detections = [d for d in self.detections if d.class_id not in excluded]
                 self._evaluate(self.last_frame, self.detections, emit=self.state == "running")
                 if rules_changed:
                     current = {(item["zone_id"], item["track_id"], item["kind"], tuple(item["missing_class_ids"])) for item in self.evaluation["violations"]}

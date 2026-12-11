@@ -23,7 +23,7 @@ def recording_profile(data_dir, recording):
     by_size = parent / str(stat.st_size)
     if by_size.is_dir():
         digest = _sha256(path, stat.st_size, stat.st_mtime_ns)
-        for suffix in (".firetrace.pt", ".vest.pt", ".crossing.pt", ".pt"):
+        for suffix in (".glasses.pt", ".firetrace.pt", ".vest.pt", ".crossing.pt", ".pt"):
             weights = by_size / (digest + suffix)
             if suffix == ".firetrace.pt" and not weights.with_suffix(".npz").is_file():
                 continue

@@ -2,23 +2,33 @@
 
 ## คลิปสำหรับเปิดโชว์ในงานหลัก
 
-**ดาวน์โหลดเฉพาะ 5 ไฟล์ในตารางนี้ก็พอสำหรับงานหลัก** ตารางเรียงตาม Video playlist บนหน้า Live Monitoring ใช้ไฟล์ MP4 ต้นฉบับเพื่อให้เว็บเลือกโปรไฟล์ตรวจจับได้ตรงกับคลิป [เปิด Google Drive ของโปรเจกต์](https://drive.google.com/drive/folders/17b1nY5JS2-yTVcnMT7MbA6XdclLn1lww?usp=sharing)
+**ชุดงานหลักมี 7 คลิป รวมประมาณ 200 MB** ใช้บัญชีที่เข้าถึงโฟลเดอร์ได้ เลือกดาวน์โหลดไฟล์ต้นฉบับ 5 MP4 และ 2 MOV ตามตาราง ถ้ามีชุดเดิมครบแล้ว ให้โหลดเพิ่มเฉพาะลำดับ 6 และ 7 จาก [Google Drive ของโปรเจกต์](https://drive.google.com/drive/folders/17b1nY5JS2-yTVcnMT7MbA6XdclLn1lww?usp=sharing)
 
 | ลำดับ | ชื่อไฟล์ | สิ่งที่ใช้โชว์ |
 | --- | --- | --- |
-| 1 | `factory_forklift_turn_7_te1.mp4` | ดูความเร็วรถยกขณะเข้าโค้ง และแยกคนขับจากคนเดิน |
+| 1 | [factory_forklift_turn_7_te1.mp4](https://drive.google.com/file/d/1ia5tivNdIkJv8UQGC1KZ7NaLEso1qbwS/view?usp=drivesdk) | ดูความเร็วรถยกขณะเข้าโค้ง และแยกคนขับจากคนเดิน |
 | 2 | [02_forklift_loaded_20s.mp4](https://drive.google.com/file/d/173M_ArcZMibmMDU7cIKwHqDx6zVriRqt/view?usp=drivesdk) | ติดตามรถยกที่บรรทุกของ พร้อมตรวจคนเดินใกล้ทางข้าม |
 | 3 | [01_forklift_crossing_20s.mp4](https://drive.google.com/file/d/1LNBrSpbsSiZvQUdzptkEIkPsi33B1sOk/view?usp=drivesdk) | ดูรถยกเลี้ยวผ่านทางข้าม และตรวจคนเดินที่เข้าเขตทางรถ |
 | 4 | [factory_cctv_authorized_5_te10.mp4](https://drive.google.com/file/d/1UHCzicov9krON0ZkvOFifbKNSx13oB7m/view?usp=drivesdk) | ตรวจเสื้อสะท้อนแสงรายคน และแจ้งเตือนเมื่อพบคนที่ไม่ได้สวม |
 | 5 | [firetrace-cnc-cctv-08-27.mp4](https://drive.google.com/file/d/1eNudL_IP3W-U85I_o9FbF-kviBhK2S_B/view?usp=drivesdk) | ดูการตรวจไฟและกลุ่มควันบริเวณเครื่อง CNC พร้อมแจ้งเตือนเมื่อมีคนเข้าใกล้ |
+| 6 | [IMG_1176.mov](https://drive.google.com/file/d/1T1zjR9-24Ozy02ceP4HWxOQWCo2purpw/view?usp=drivesdk) | คนไม่ใส่แว่น เห็นกรอบ `person` สีแดงและแจ้งเตือน Missing required PPE · glasses |
+| 7 | [IMG_1178.mov](https://drive.google.com/file/d/1adRI58CedBVX5gtQTmdw24izmg7c_Z35/view?usp=drivesdk) | คนใส่แว่น เห็นกรอบ `person` สีน้ำเงินและกรอบ `glasses` โดยไม่มีการเตือนเรื่องแว่น |
 
-ในหน้า **Live Monitoring → Video file** ใช้ **Upload & play video** เพื่อเพิ่มคลิปที่ยังไม่มีในคลัง จากนั้นเลือกทั้ง 5 คลิปตามลำดับในตาราง ติ๊ก **Loop playlist** แล้วกด **Start monitoring** หรือ **Switch / restart** เพื่อเล่นวนทั้งชุด [คู่มือทดสอบ CCTV](docs/CCTV_CLIPS_TH.md)
+### เตรียมไฟล์จาก Drive และตั้งค่าเว็บ
+
+1. กด **Download** ที่แต่ละลิงก์ หรือเลือกทั้ง 7 ไฟล์ในโฟลเดอร์แล้วดาวน์โหลดพร้อมกัน หากได้ ZIP ให้แตกไฟล์ก่อน เก็บวิดีโอไว้ใน Downloads ได้เลย ใช้ไฟล์ต้นฉบับโดยตรง เพราะการตัดต่อหรือแปลง MOV เป็น MP4 จะเปลี่ยน SHA-256 ที่เว็บใช้จับคู่โมเดล
+2. บนเครื่องใหม่ ให้ติดตั้งโปรเจกต์และโมเดลหลักตามหัวข้อ macOS หรือ Windows ด้านล่างก่อน โปรไฟล์เฉพาะคลิปอยู่ใน `backend/data/clip_models/` จาก Git แล้ว หากกำหนด `PPE_DATA_DIR` เอง ให้คัดลอกโฟลเดอร์ `clip_models` ไปไว้ใต้พาธนั้นโดยคงโครงสร้างเดิม
+3. เปิด [Live Monitoring](http://127.0.0.1:8000/#monitor) → **Video file** → **Upload & play video** แล้วเพิ่มทีละไฟล์ที่ยังไม่มีใน Video playlist ตรวจว่ามีป้าย **Clip-trained** ข้างชื่อคลิป หากป้ายหาย ให้ตรวจไฟล์ต้นฉบับและโฟลเดอร์โปรไฟล์
+4. ตั้ง **Detection zones** แยกตามคลิป เมื่อไม่มีโซนที่เปิดใช้งาน วิดีโอจะเล่นโดยไม่มีกรอบและตัวนับจะเป็นศูนย์ สำหรับคลิป 1–3 ให้กำหนดทางรถยกตามพื้นที่ในภาพ คลิป 4 ใช้ **PPE compliance** และเลือก `safety-vest` คลิป 5 ใช้โซนตรวจไฟและควัน [คู่มือทดสอบ CCTV](docs/CCTV_CLIPS_TH.md)
+5. สำหรับคลิป 6 และ 7 ให้เปิดทีละคลิป กด **Full frame** เลือก **PPE compliance** ติ๊กเฉพาะ `glasses` แล้วบันทึกและเปิดโซน ทำซ้ำให้ครบทั้งสองคลิป ตรวจผลตามตารางได้โดยเล่น 6 ต่อด้วย 7 ถ้าไม่มีโซนที่เปิดใช้งาน วิดีโอจะเล่นโดยไม่ตรวจจับ เมื่อเลือก PPE ระบบจะตรวจเฉพาะรายการที่เลือกในโซนที่เปิดอยู่ เมื่อปิดหรือลบโซนสุดท้าย กรอบและสถานะแจ้งเตือนปัจจุบันจะหายไป ประวัติเดิมยังดูได้ใน **Alert History**
+6. เลือกคลิปตามลำดับ 1–7 ติ๊ก **Loop playlist** หากต้องการเล่นวน แล้วกด **Start monitoring** หรือ **Switch / restart**
 
 ## สิ่งที่เพิ่มใน branch นี้
 
 - **ทางเดินคนงาน** เพิ่มกฎ Worker walkway ในหน้าสร้างโซน ระบบใช้ตำแหน่งเท้าตรวจว่าคนเดินออกนอกทางที่กำหนดหรือไม่ รองรับทางเดินหลายโซน และแยกคนขับรถยกที่ระบบระบุได้ออกจากกฎคนเดิน
 - **คลังวิดีโอ** เพิ่มปุ่มถังขยะข้างชื่อคลิปใน Video playlist พร้อมยืนยันก่อนลบ หากคลิปกำลังใช้งานให้หยุดเล่นก่อน
-- **คลิปสาธิตห้าคลิป** เพิ่มโปรไฟล์ตรวจรถยก คนข้ามทาง เสื้อสะท้อนแสง และคนใกล้ไฟหรือควัน ระบบเลือกโปรไฟล์เมื่อไฟล์ตรงกับค่า SHA-256 ของคลิปต้นฉบับ ผลทดสอบรายคลิปและวิธีเตรียมข้อมูลอยู่ใน [รถยกเข้าโค้ง](training/forklift_turn/README.md), [รถยกบรรทุกของ](training/loaded_crossing/README.md), [รถยกบริเวณทางข้าม](training/forklift_crossing/README.md), [เสื้อสะท้อนแสง](training/authorized_vest/README.md) และ [ไฟและควันจากเครื่อง CNC](training/firetrace_cnc/README.md)
+- **คลิปสาธิต 1–5** เพิ่มโปรไฟล์ตรวจรถยก คนข้ามทาง เสื้อสะท้อนแสง และคนใกล้ไฟหรือควัน ระบบเลือกโปรไฟล์เมื่อไฟล์ตรงกับค่า SHA-256 ของคลิปต้นฉบับ ผลทดสอบรายคลิปและวิธีเตรียมข้อมูลอยู่ใน [รถยกเข้าโค้ง](training/forklift_turn/README.md), [รถยกบรรทุกของ](training/loaded_crossing/README.md), [รถยกบริเวณทางข้าม](training/forklift_crossing/README.md), [เสื้อสะท้อนแสง](training/authorized_vest/README.md) และ [ไฟและควันจากเครื่อง CNC](training/firetrace_cnc/README.md)
+- **คลิปสาธิต 6–7** ใช้โมเดลคนและแว่นร่วมกันทั้งสองไฟล์ ดู [กรอบที่ตรวจทาน](training/glasses_recordings/labels.csv) และ [สคริปต์ฝึกและทดสอบ](training/glasses_recordings/)
 - **ถุงมือ** เพิ่มโมเดลตรวจถุงมือที่สวมอยู่แยกทีละข้างสำหรับกล้องและวิดีโอ เว็บใช้รุ่น 19.28 จาก `models/best.gloves.pt` ส่วนรุ่นทดลอง 19.38 เก็บไว้ใน [โฟลเดอร์ผลการเทรน](training/gloves/recordings/) พร้อมป้ายกำกับและผลประเมิน ไฟล์ CSV ใช้เลขเฟรมเริ่มที่ 0 และพิกัด YOLO ที่อ้างอิงภาพหลังครอปจากขอบบนตาม `crop_height_fraction` ดู [วิธีฝึกและประเมินโมเดลถุงมือ](training/gloves/README.md)
 
 ### เหตุผลที่เว็บยังใช้โมเดลถุงมือรุ่น 19.28
@@ -72,7 +82,7 @@ build หน้าเว็บ และดาวน์โหลดโมเด�
 ใส่ `-SkipVehicleModels` ถ้าต้องการเริ่มจาก PPE monitoring
 เปิด <http://127.0.0.1:8000> แล้วเริ่มกล้องหรืออัปโหลดวิดีโอเพื่อสร้างโซนชุดใหม่
 
-Git เก็บซอร์ส เอกสาร และ training notebook ส่วน checkpoint, วิดีโออัปโหลด,
+Git เก็บซอร์ส เอกสาร training notebook โปรไฟล์เฉพาะคลิป และโมเดลถุงมือ ส่วนโมเดลหลัก วิดีโออัปโหลด,
 ฐานข้อมูลของหน้างาน และ credentials จัดเก็บแยกตาม `.gitignore`
 
 ## เริ่มใช้บนเครื่องนี้
