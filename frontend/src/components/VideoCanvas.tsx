@@ -89,6 +89,14 @@ export default function VideoCanvas({ frame, zones, classes, drawing, drawingMod
       if (selectedId===zone.id) {
         const handles=zone.shape==='polygon' && zone.points ? zone.points : [{x:r.x1,y:r.y1},{x:r.x2,y:r.y1},{x:r.x2,y:r.y2},{x:r.x1,y:r.y2}];
         context.fillStyle='#ffffff'; handles.forEach(point=>context.fillRect(point.x*w-3,point.y*h-3,6,6));
+        const calibration = zone.speed_calibration;
+        if (calibration && 'method' in calibration && calibration.method === 'reference_line') {
+          context.beginPath(); context.strokeStyle='#22d3ee'; context.lineWidth=3;
+          context.moveTo(calibration.start.x*w, calibration.start.y*h);
+          context.lineTo(calibration.end.x*w, calibration.end.y*h); context.stroke();
+          label(`${calibration.distance_m} m reference`, (calibration.start.x+calibration.end.x)*w/2,
+                (calibration.start.y+calibration.end.y)*h/2-22, '#0e7490');
+        }
       }
     }
     context.globalAlpha=1;

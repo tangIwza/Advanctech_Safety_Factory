@@ -3,9 +3,9 @@
 from dataclasses import dataclass
 import math
 
-from .schemas import PATHWAY_CLASSES, Zone
+from .schemas import PATHWAY_CLASSES, ReferenceLineCalibration, Zone
 from .geometry import point_in_polygon, polygon_area
-from .speed_calibration import VehicleMotion, estimate_kmh
+from .speed_calibration import VehicleMotion, estimate_kmh, estimate_reference_kmh
 
 PERSON_NAMES = {"person", "people", "human", "pedestrian", "worker"}
 OPERATOR_MIN_CONFIDENCE = 0.60
@@ -263,7 +263,11 @@ def evaluate_zones(detections, zones: list[Zone], person_ids, ppe_ids, threshold
                         continue
                     if not (point_inside(vehicle.motion.start, zone) and point_inside(vehicle.motion.end, zone)):
                         continue
-                    speed = estimate_kmh(vehicle.motion, corners, calibration.width_m, calibration.length_m)
+                    if isinstance(calibration, ReferenceLineCalibration):
+                        speed = estimate_reference_kmh(vehicle.motion, calibration.start, calibration.end,
+                                                       calibration.distance_m)
+                    else:
+                        speed = estimate_kmh(vehicle.motion, corners, calibration.width_m, calibration.length_m)
                     if speed is None:
                         continue
                     # Prefer the more local calibration for the label in overlapping zones.

@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { Save } from 'lucide-react';
-import type { ClassInfo, Point, Rect, Zone, ZoneInput, ZoneKind, ZoneShape } from '../types';
+import type { ClassInfo, DisplayFrame, Point, Rect, ReferenceLineCalibration, SpeedCalibration, Zone, ZoneInput, ZoneKind, ZoneShape } from '../types';
 import { isConvexQuadrilateral, polygonBounds, polygonError } from '../geometry';
 import { newZoneKinds, zoneKinds } from '../zoneKinds';
 import { Modal } from './ui';
+import ReferenceLinePicker from './ReferenceLinePicker';
 
-type Props = { sourceId: string; zone?: Zone; rect: Rect; shape?: ZoneShape; points?: Point[] | null; classes: ClassInfo[]; onSave: (value: ZoneInput, expectedVersion?: number) => Promise<void>; onClose: () => void };
+type Props = { sourceId: string; zone?: Zone; rect: Rect; shape?: ZoneShape; points?: Point[] | null; frame?: DisplayFrame | null; classes: ClassInfo[]; onSave: (value: ZoneInput, expectedVersion?: number) => Promise<void>; onClose: () => void };
 
-export default function ZoneEditor({ sourceId, zone, rect, shape=zone?.shape || 'rectangle', points=zone?.points || null, classes, onSave, onClose }: Props) {
+export default function ZoneEditor({ sourceId, zone, rect, shape=zone?.shape || 'rectangle', points=zone?.points || null, frame=null, classes, onSave, onClose }: Props) {
+  const initialCalibration = zone?.speed_calibration;
+  const groundCalibration = initialCalibration && !('method' in initialCalibration) ? initialCalibration : null;
+  const referenceCalibration = initialCalibration && 'method' in initialCalibration ? initialCalibration : null;
   const [name, setName] = useState(zone?.name || 'New safety zone');
   const [kind, setKind] = useState<ZoneKind>(zone?.kind || 'ppe');
   const [color, setColor] = useState<string | null>(zone?.color ?? null);
@@ -17,8 +21,11 @@ export default function ZoneEditor({ sourceId, zone, rect, shape=zone?.shape || 
   const [vertices, setVertices] = useState(points || []);
   const [enabled, setEnabled] = useState(zone?.enabled ?? true);
   const [calibrationEnabled, setCalibrationEnabled] = useState(!zone || !!zone.speed_calibration);
-  const [widthMetres, setWidthMetres] = useState(zone?.speed_calibration?.width_m.toString());
-  const [lengthMetres, setLengthMetres] = useState(zone?.speed_calibration?.length_m.toString());
+  const [calibrationMethod, setCalibrationMethod] = useState<'reference_line' | 'ground'>(groundCalibration ? 'ground' : 'reference_line');
+  const [referenceLine, setReferenceLine] = useState<Pick<ReferenceLineCalibration, 'start' | 'end'> | null>(referenceCalibration ? { start: referenceCalibration.start, end: referenceCalibration.end } : null);
+  const [referenceDistance, setReferenceDistance] = useState(referenceCalibration?.distance_m.toString() ?? '1');
+  const [widthMetres, setWidthMetres] = useState(groundCalibration?.width_m.toString());
+  const [lengthMetres, setLengthMetres] = useState(groundCalibration?.length_m.toString());
   const [maximumSpeed, setMaximumSpeed] = useState(zone?.max_speed_kmh?.toString() ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -40,7 +47,14 @@ export default function ZoneEditor({ sourceId, zone, rect, shape=zone?.shape || 
       } else if (coordinates.x2 - coordinates.x1 < 0.005 || coordinates.y2 - coordinates.y1 < 0.005) { setError('Rectangle must have positive width and height.'); return; }
       const usesCalibration = !!vehicle && calibrationEnabled;
       const width = Number(widthInput), length = Number(lengthInput), limit = Number(maximumSpeed);
-      if (usesCalibration && (!Number.isFinite(width) || !Number.isFinite(length) || width < 0.1 || width > 1000 || length < 0.1 || length > 1000)) {
+      const distance = Number(referenceDistance);
+      if (usesCalibration && calibrationMethod === 'reference_line' && (!referenceLine || Math.hypot(referenceLine.end.x - referenceLine.start.x, referenceLine.end.y - referenceLine.start.y) < .005)) {
+        setError('Draw a reference line on the video before saving speed calibration.'); return;
+      }
+      if (usesCalibration && calibrationMethod === 'reference_line' && (!Number.isFinite(distance) || distance < .1 || distance > 1000)) {
+        setError('Enter a reference distance between 0.1 and 1,000 metres.'); return;
+      }
+      if (usesCalibration && calibrationMethod === 'ground' && (!Number.isFinite(width) || !Number.isFinite(length) || width < 0.1 || width > 1000 || length < 0.1 || length > 1000)) {
         setError('Enter a ground width and length between 0.1 and 1,000 metres.');
         return;
       }
@@ -48,9 +62,12 @@ export default function ZoneEditor({ sourceId, zone, rect, shape=zone?.shape || 
         setError('Enter a maximum speed above 0 and up to 200 km/h.');
         return;
       }
+      const calibration: SpeedCalibration | null = !usesCalibration ? null : calibrationMethod === 'reference_line' && referenceLine
+        ? { method: 'reference_line', ...referenceLine, distance_m: distance }
+        : { width_m: width, length_m: length };
       const speedSettings = vehicle || zone?.speed_calibration || zone?.max_speed_kmh != null
         ? {
-            speed_calibration: usesCalibration ? { width_m: width, length_m: length } : null,
+            speed_calibration: calibration,
             max_speed_kmh: usesCalibration && maximumSpeed ? limit : null,
           }
         : {};
@@ -99,9 +116,9 @@ export default function ZoneEditor({ sourceId, zone, rect, shape=zone?.shape || 
             }} />
           <p className="help-text mt-1" id="speed-limit-help">Alert when estimated speed exceeds this limit inside the pathway.</p>
         </div>
-        <details className="rounded-lg border border-gray-200 px-3 py-2">
+        <details open className="rounded-lg border border-gray-200 px-3 py-2">
           <summary className="cursor-pointer text-xs font-semibold text-gray-800">
-            Speed calibration{calibrationEnabled && ` · ${widthInput} m × ${lengthInput} m`}
+            Speed calibration{calibrationEnabled && (calibrationMethod === 'reference_line' ? ` · Reference line · ${referenceDistance || 1} m` : ` · ${widthInput} m × ${lengthInput} m`)}
           </summary>
           <div className="space-y-2 pt-3">
             <label className="flex items-center gap-2 text-xs text-gray-700">
@@ -113,6 +130,19 @@ export default function ZoneEditor({ sourceId, zone, rect, shape=zone?.shape || 
               Estimate speed in km/h
             </label>
             {calibrationEnabled && <>
+              <div><label className="field-label" htmlFor="calibration-method">Calibration method</label>
+                <select id="calibration-method" className="field" value={calibrationMethod} onChange={event => setCalibrationMethod(event.target.value as 'reference_line' | 'ground')}>
+                  <option value="reference_line">Draw a reference line (default 1 m)</option>
+                  <option value="ground">Ground rectangle / perspective calibration</option>
+                </select>
+              </div>
+              {calibrationMethod === 'reference_line' ? <>
+                <label className="field-label" htmlFor="reference-distance">Reference distance (m)</label>
+                <input id="reference-distance" className="field" type="number" inputMode="decimal" min={.1} max={1000} step="any"
+                  value={referenceDistance} onChange={event => setReferenceDistance(event.target.value)} />
+                <ReferenceLinePicker frame={frame} value={referenceLine} distance={Number(referenceDistance) || 1} onChange={setReferenceLine} />
+                <p className="help-text">Use a measured ground segment near the vehicle path. A single line gives a local approximate scale; perspective can change the scale farther from the line.</p>
+              </> : <>
               <div className="grid grid-cols-2 gap-2">
                 <label className="field-label">Ground width (m)
                   <input className="field mt-1" type="number" inputMode="decimal" step="any"
@@ -131,6 +161,7 @@ export default function ZoneEditor({ sourceId, zone, rect, shape=zone?.shape || 
                     : 'The top edge is the width and the side edge is the length. For perspective correction, use a four-corner polygon.'}
                 {' '}Replace the suggested estimates with measured distances for better accuracy.
               </p>
+              </>}
             </>}
           </div>
         </details>

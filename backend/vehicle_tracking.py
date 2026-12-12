@@ -38,7 +38,7 @@ class VehicleTracker(PersonTracker):
             start_time, start_x, start_y = history[0]
             if start_time <= cutoff:
                 seconds = timestamp - start_time
-                vehicle.motion = VehicleMotion((start_x, start_y), (x, y), seconds)
+                vehicle.motion = VehicleMotion((start_x, start_y), (x, y), seconds, (width, height))
                 vehicle.speed_px_s = math.hypot((x - start_x) * width, (y - start_y) * height) / seconds
             current_samples[track_id] = history
             # Keep vehicle IDs separate from person IDs in the alert store and overlay.

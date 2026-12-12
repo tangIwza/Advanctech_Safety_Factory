@@ -1,4 +1,5 @@
 from typing import Literal
+import math
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .geometry import is_convex_quad, validate_polygon
 
@@ -37,6 +38,19 @@ class SpeedCalibration(StrictModel):
     length_m: float = Field(ge=0.1, le=1000)
 
 
+class ReferenceLineCalibration(StrictModel):
+    method: Literal["reference_line"] = "reference_line"
+    start: Point
+    end: Point
+    distance_m: float = Field(default=1.0, ge=0.1, le=1000)
+
+    @model_validator(mode="after")
+    def visible_line(self):
+        if math.hypot(self.end.x - self.start.x, self.end.y - self.start.y) < 0.005:
+            raise ValueError("Reference line is too short; draw two distinct points")
+        return self
+
+
 class ZoneInput(StrictModel):
     source_id: str = Field(min_length=1, max_length=120)
     name: str = Field(min_length=1, max_length=80)
@@ -48,7 +62,7 @@ class ZoneInput(StrictModel):
     required_class_ids: list[int] = Field(default_factory=list, max_length=20)
     anchor: Literal["feet", "centroid"] = "feet"
     enabled: bool = True
-    speed_calibration: SpeedCalibration | None = None
+    speed_calibration: SpeedCalibration | ReferenceLineCalibration | None = None
     max_speed_kmh: float | None = Field(default=None, gt=0, le=200)
 
     def ground_corners(self):
@@ -104,7 +118,7 @@ class ZonePatch(StrictModel):
     required_class_ids: list[int] | None = Field(default=None, max_length=20)
     anchor: Literal["feet", "centroid"] | None = None
     enabled: bool | None = None
-    speed_calibration: SpeedCalibration | None = None
+    speed_calibration: SpeedCalibration | ReferenceLineCalibration | None = None
     max_speed_kmh: float | None = Field(default=None, gt=0, le=200)
     expected_version: int | None = Field(default=None, ge=1)
 
