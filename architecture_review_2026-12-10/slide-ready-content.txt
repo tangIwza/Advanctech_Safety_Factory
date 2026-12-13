@@ -1,0 +1,45 @@
+SLIDE 1: AI ARCHITECTURE
+Subtitle: Local object detection with spatial and temporal safety rules
+
+Diagram: 01-ai-architecture.png (4K) or 01-ai-architecture.svg (vector)
+
+- Task-specific YOLO models detect people, eight wearable PPE classes, trucks, forklifts, fire and smoke.
+- Tracking, PPE-to-person association and calibrated zone rules convert detections into safety events.
+- Live results, stored evidence and selected hardware outputs support operator review.
+
+SPEAKER NOTES
+The AI pipeline begins with full camera or video frames. OpenCV decodes and resizes the input, and separate detector adapters run sequentially in one monitoring worker. The custom checkpoint has ten detection classes: person, foot and eight wearable PPE classes. When available, YOLO11-S supplies person boxes in place of the custom checkpoint’s person output. Vehicle and fire models run only when their corresponding zones are enabled. All outputs use normalized coordinates. Short-lived IoU tracking links boxes across frames; overlap assigns each PPE box to at most one person. Deterministic rules check equipment requirements, rectangle or polygon membership, pathway transitions, calibrated speed and persistent hazards. Fire/smoke proximity is an image-space heuristic. Missing detected PPE is a reason to inspect an alert; it is not proof that the equipment is physically absent. Selected current violations can request ADAM outputs independently of event-history deduplication.
+
+SOURCES
+PPE/person model composition: https://github.com/tangIwza/Advanctech_Safety_Factory/blob/06d9c46599de696cd88876fea0befb0248d2de2c/backend/detector.py
+Inference sequence, confirmation and events: https://github.com/tangIwza/Advanctech_Safety_Factory/blob/06d9c46599de696cd88876fea0befb0248d2de2c/backend/monitor.py#L260-L532
+Association, tracking and zone rules: https://github.com/tangIwza/Advanctech_Safety_Factory/blob/06d9c46599de696cd88876fea0befb0248d2de2c/backend/rules.py
+Ground-plane speed calculation: https://github.com/tangIwza/Advanctech_Safety_Factory/blob/06d9c46599de696cd88876fea0befb0248d2de2c/backend/speed_calibration.py
+Offline training data preparation: https://github.com/tangIwza/Advanctech_Safety_Factory/blob/06d9c46599de696cd88876fea0befb0248d2de2c/training/ppe10.py
+
+============================================================
+
+SLIDE 2: SYSTEM ARCHITECTURE
+Subtitle: An edge-hosted application linking video, operators, evidence and digital outputs
+
+Diagram: 02-system-architecture.png (4K) or 02-system-architecture.svg (vector)
+
+- A React operator interface controls one shared FastAPI monitoring session through REST and WebSockets.
+- The edge host captures video, runs local inference and stores zones, events and evidence in SQLite and local files.
+- ADAM-6050 integration provides manual digital output control and selected automatic outputs through Modbus TCP.
+
+SPEAKER NOTES
+AiCS is a modular application deployed on one Windows or macOS edge computer. The active entry point is backend.main:app, launched with one Uvicorn worker on port 8000. React is built with Vite and served by FastAPI in the built deployment. REST handles source control, zone editing, uploads, settings and historical alerts. The live WebSocket sends JSON state followed by a binary JPEG; React synchronizes those messages and draws overlays on a canvas. One source is processed at a time. A playlist advances through videos sequentially, and up to sixteen live viewers observe the shared monitor. SQLite stores settings, zones, video metadata and the alert lifecycle; uploads, model weights and JPEG snapshots are local files. ADAM has a separate manual-control WebSocket and an automatic follower using Modbus TCP. In current main, live-camera automation covers persistent missing PPE; the additional forklift/fire mappings are enabled for recorded video. The default deployment is local HTTP/WS; remote TLS termination is an additional deployment component.
+
+SOURCES
+Application lifecycle, REST and live stream: https://github.com/tangIwza/Advanctech_Safety_Factory/blob/06d9c46599de696cd88876fea0befb0248d2de2c/backend/main.py
+Operator interface orchestration: https://github.com/tangIwza/Advanctech_Safety_Factory/blob/06d9c46599de696cd88876fea0befb0248d2de2c/frontend/src/App.tsx
+Frame synchronization and reconnect: https://github.com/tangIwza/Advanctech_Safety_Factory/blob/06d9c46599de696cd88876fea0befb0248d2de2c/frontend/src/useStream.ts
+SQLite and evidence persistence: https://github.com/tangIwza/Advanctech_Safety_Factory/blob/06d9c46599de696cd88876fea0befb0248d2de2c/backend/store.py
+Modbus control, output mapping and ownership: https://github.com/tangIwza/Advanctech_Safety_Factory/blob/06d9c46599de696cd88876fea0befb0248d2de2c/backend/adam.py
+Single-worker deployment: https://github.com/tangIwza/Advanctech_Safety_Factory/blob/06d9c46599de696cd88876fea0befb0248d2de2c/run_backend.bat
+
+BASELINE
+Reviewed 10 December 2026 (Asia/Bangkok). Main 06d9c46599de696cd88876fea0befb0248d2de2c.
+main and codex/mac-monitoring-demo have identical code. Main is five commits ahead of codex/cctv-fire-ppe-forklift.
+Static source analysis; no new model benchmark or physical device validation was performed.

@@ -1,0 +1,18 @@
+%% AiCS implemented architecture; main 06d9c46599de696cd88876fea0befb0248d2de2c; reviewed 2026-12-10
+%% Diagram 1: AI architecture
+flowchart LR
+  Frames[Camera / recording / sequential playlist] --> Capture[OpenCV decode and resize]
+  Capture --> Models[Sequential full-frame model calls]
+  Models --> PPE[Custom PPE YOLO: 10 classes]
+  Models -. if installed .-> People[YOLO11-S people replaces PPE-person output]
+  Models -. enabled pathway .-> Vehicles[YOLO11-S truck / YOLOv8-S forklift]
+  Models -. enabled hazard zone .-> Hazards[YOLOv8n fire / smoke]
+  PPE --> Track[Normalized boxes and separate IoU trackers]
+  People --> Track
+  Vehicles --> Track
+  Hazards --> Track
+  Track --> Rules[PPE ownership, zones, speed, temporal hazard confirmation]
+  Rules --> Live[JSON detections + raw JPEG for browser overlay]
+  Rules --> Events[Deduplicated events + annotated evidence]
+  Rules --> IO[Selected ADAM output demand]
+

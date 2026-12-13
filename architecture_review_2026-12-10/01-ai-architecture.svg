@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="title desc"><title id="title">AiCS AI architecture</title><desc id="desc">Full-frame YOLO inference followed by normalized detections, short-lived tracking, geometric safety rules, temporal confirmation and event outputs.</desc><defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#53657a" stroke-width="1.5"/></marker></defs><rect width="1920" height="1080" fill="#f7f9fc"/>
+<text x="68" y="65" fill="#087d7b" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="700" >01 / AI ARCHITECTURE</text>
+<text x="68" y="128" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="49" font-weight="700" >Object detection becomes safety events through explicit rules</text>
+<text x="68" y="175" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="400" >Local inference with task-specific models, then spatial association, tracking and temporal confirmation</text>
+<text x="68" y="226" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="700" >INPUT</text>
+<text x="365" y="226" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="700" >LEARNED DETECTION</text>
+<text x="958" y="226" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="700" >ASSOCIATION &amp; MOTION</text>
+<text x="1341" y="226" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="700" >SAFETY DECISIONS</text>
+<rect x="68" y="250" width="244" height="480" rx="18" fill="#eef4ff" stroke="#bbcdf2" stroke-width="2" />
+<text x="92" y="300" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" >Video frames</text>
+<text x="92" y="344" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Camera or file</text>
+<text x="92" y="378" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Sequential playlist</text>
+<path d="M92 389 H288" stroke="#bbcdf2" stroke-width="2"/>
+<text x="92" y="434" fill="#245fd3" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" >OpenCV</text>
+<text x="92" y="475" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Decode and resize</text>
+<text x="92" y="509" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >to fit 1280 × 960</text>
+<text x="92" y="585" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >Full image</text>
+<text x="92" y="624" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >Models see the</text>
+<text x="92" y="658" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >whole frame.</text>
+<text x="92" y="692" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >Zones apply later.</text>
+<path d="M312 490 H365" fill="none" stroke="#53657a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" />
+<rect x="365" y="250" width="540" height="480" rx="18" fill="#ffffff" stroke="#a4ceca" stroke-width="2" />
+<rect x="385" y="275" width="500" height="91" rx="12" fill="#eef9f7" stroke="#087d7b" stroke-width="2" />
+<text x="404" y="304" fill="#087d7b" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >Custom PPE YOLO</text>
+<text x="404" y="331" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" >best.pt  |  10 detection classes</text>
+<text x="404" y="355" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >8 wearable PPE + person + foot</text>
+<rect x="385" y="381" width="500" height="91" rx="12" fill="#ffffff" stroke="#a7bdbd" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="404" y="410" fill="#087d7b" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >Dedicated person detector</text>
+<text x="404" y="437" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" >yolo11s.pt  |  if installed</text>
+<text x="404" y="461" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Replaces PPE-model person boxes</text>
+<rect x="385" y="487" width="500" height="91" rx="12" fill="#ffffff" stroke="#a7bdbd" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="404" y="516" fill="#087d7b" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >Truck and forklift detectors</text>
+<text x="404" y="543" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" >YOLO11-S truck + YOLOv8-S forklift</text>
+<text x="404" y="567" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Run for enabled pathway classes</text>
+<rect x="385" y="593" width="500" height="91" rx="12" fill="#ffffff" stroke="#a7bdbd" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="404" y="622" fill="#087d7b" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >Fire and smoke detector</text>
+<text x="404" y="649" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" >fire-smoke-yolov8n.pt</text>
+<text x="404" y="673" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Runs for enabled fire/smoke zones</text>
+<text x="385" y="715" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="600" >Logical branches; sequential model calls</text>
+<path d="M905 490 H958" fill="none" stroke="#53657a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" />
+<rect x="958" y="250" width="330" height="480" rx="18" fill="#eef9f7" stroke="#a4ceca" stroke-width="2" />
+<text x="984" y="299" fill="#087d7b" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="700" >Unified detections</text>
+<text x="984" y="335" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Box + class + confidence</text>
+<text x="984" y="364" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Coordinates normalized 0–1</text>
+<text x="984" y="414" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >Short-lived IoU tracks</text>
+<text x="984" y="450" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >People, vehicles, hazards</text>
+<text x="984" y="479" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Object continuity across frames</text>
+<text x="984" y="529" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >PPE → person</text>
+<text x="984" y="565" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" >Overlap assigns one owner</text>
+<text x="984" y="594" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" >per detected PPE box</text>
+<text x="984" y="641" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >Vehicle motion</text>
+<text x="984" y="676" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" >Ground-plane calibration</text>
+<text x="984" y="705" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" >enables speed in km/h</text>
+<path d="M1288 490 H1341" fill="none" stroke="#53657a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" />
+<rect x="1341" y="250" width="511" height="480" rx="18" fill="#ffffff" stroke="#a4ceca" stroke-width="2" />
+<text x="1367" y="299" fill="#087d7b" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" >Deterministic rule engine</text>
+<text x="1367" y="361" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >PPE compliance</text>
+<text x="1367" y="392" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Required items minus associated detections</text>
+<text x="1367" y="449" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >Zone membership</text>
+<text x="1367" y="480" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >PPE, no-entry and vehicle pathways</text>
+<text x="1367" y="537" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >Vehicle events</text>
+<text x="1367" y="568" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Pathway exit, intrusion and calibrated speed</text>
+<text x="1367" y="625" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >Hazard confirmation</text>
+<text x="1367" y="656" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Fire/smoke persistence and person proximity</text>
+<path d="M1596 730 V780" fill="none" stroke="#53657a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" />
+<rect x="958" y="780" width="894" height="170" rx="18" fill="#eef4ff" stroke="#bbcdf2" stroke-width="2" />
+<text x="984" y="820" fill="#245fd3" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" >Event and monitoring outputs</text>
+<text x="984" y="862" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Live detections and violations → browser overlays</text>
+<text x="984" y="894" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Deduplicated alerts → SQLite + annotated snapshots</text>
+<text x="984" y="926" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Selected conditions → ADAM digital output demand</text>
+<rect x="68" y="780" width="837" height="170" rx="18" fill="#ffffff" stroke="#b7c7d6" stroke-width="2" />
+<text x="92" y="819" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" >Offline training and deployment</text>
+<text x="92" y="859" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >SH17 → 17-to-10 class remap → YOLO training → best.pt</text>
+<text x="92" y="891" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >Official train/validation splits retained; weights installed separately</text>
+<text x="92" y="929" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" >Dashed detector cards are conditional; no training runs during monitoring</text>
+<text x="958" y="987" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Tracking and rules are application logic; the diagram does not assert neural layer topology</text>
+<path d="M68 1015 H1852" stroke="#b7c7d6" stroke-width="1"/>
+<text x="68" y="1048" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" >AiCS  |  Implemented architecture on GitHub main 06d9c46  |  Reviewed 10 Dec 2026</text>
+<text x="1852" y="1048" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="600" text-anchor="end">AI pipeline</text></svg>

@@ -1,0 +1,19 @@
+%% AiCS main 06d9c46599de696cd88876fea0befb0248d2de2c
+flowchart LR
+  Inputs[IP CCTV / USB webcam / uploaded videos] --> Monitor
+  subgraph Edge[Edge computer: one FastAPI process]
+    Monitor[One capture / inference worker]
+    API[REST + WebSocket + static React serving]
+    DB[(SQLite WAL)]
+    Files[Local checkpoints, uploads, JPEG snapshots]
+    Adam[ADAM ownership and automatic follower]
+    Monitor --> API
+    Monitor <--> DB
+    Monitor <--> Files
+    API <--> DB
+    API <--> Files
+    Monitor --> Adam
+    API <--> Adam
+  end
+  Browser[React operator browser] <-->|REST and WS JSON + JPEG| API
+  Adam -->|Modbus TCP| Device[ADAM-6050 digital outputs]

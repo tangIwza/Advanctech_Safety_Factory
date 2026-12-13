@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="title desc"><title id="title">AiCS system architecture</title><desc id="desc">A browser connects through REST and WebSockets to one FastAPI process on an edge computer. That process captures one source, runs models, stores evidence locally and can command ADAM I/O over Modbus TCP.</desc><defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#53657a" stroke-width="1.5"/></marker></defs><rect width="1920" height="1080" fill="#f7f9fc"/>
+<text x="68" y="65" fill="#245fd3" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="700" >02 / SYSTEM ARCHITECTURE</text>
+<text x="68" y="128" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="49" font-weight="700" >One edge host connects video, operators and hardware outputs</text>
+<text x="68" y="175" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="400" >React interface + FastAPI modular application + local AI, database and evidence storage</text>
+<rect x="68" y="300" width="250" height="415" rx="18" fill="#ffffff" stroke="#b7c7d6" stroke-width="2" />
+<text x="92" y="345" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" >Video inputs</text>
+<text x="92" y="400" fill="#245fd3" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" >IP / CCTV camera</text>
+<text x="92" y="432" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >RTSP / HTTP streams</text>
+<text x="92" y="493" fill="#245fd3" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" >USB webcam</text>
+<text x="92" y="525" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Backend camera index</text>
+<text x="92" y="586" fill="#245fd3" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" >Uploaded video</text>
+<text x="92" y="618" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >MP4 / AVI / MOV</text>
+<text x="92" y="647" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Sequential playlist</text>
+<rect x="390" y="225" width="810" height="735" rx="22" fill="#f1f5fb" stroke="#94afce" stroke-width="2" />
+<text x="418" y="267" fill="#245fd3" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="700" >EDGE COMPUTER  /  Windows or macOS</text>
+<text x="418" y="299" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" >One FastAPI process, one shared active source</text>
+<rect x="418" y="330" width="328" height="280" rx="18" fill="#ffffff" stroke="#9ab7d8" stroke-width="2" />
+<text x="442" y="372" fill="#087d7b" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" >Monitoring worker</text>
+<text x="442" y="418" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >OpenCV capture</text>
+<text x="442" y="457" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Local YOLO inference</text>
+<text x="442" y="496" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Tracking + zone rules</text>
+<text x="442" y="535" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Event lifecycle + snapshots</text>
+<text x="442" y="585" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="600" >CPU or NVIDIA CUDA</text>
+<rect x="823" y="330" width="349" height="280" rx="18" fill="#ffffff" stroke="#9ab7d8" stroke-width="2" />
+<text x="847" y="372" fill="#245fd3" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" >API and live stream</text>
+<text x="847" y="418" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >FastAPI + Uvicorn</text>
+<text x="847" y="457" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >REST controls and history</text>
+<text x="847" y="496" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >JSON + binary JPEG over WS</text>
+<text x="847" y="535" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >Serves built React files</text>
+<text x="847" y="585" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="600" >main.py + adam.py</text>
+<path d="M318 470 H418" fill="none" stroke="#53657a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" />
+<path d="M746 470 H823" fill="none" stroke="#53657a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" />
+<rect x="418" y="683" width="328" height="167" rx="18" fill="#ffffff" stroke="#9ab7d8" stroke-width="2" />
+<text x="442" y="725" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" >SQLite / WAL</text>
+<text x="442" y="763" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >Zones, settings, videos</text>
+<text x="442" y="795" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >Alerts, acknowledge, resolve</text>
+<rect x="823" y="683" width="349" height="167" rx="18" fill="#ffffff" stroke="#9ab7d8" stroke-width="2" />
+<text x="847" y="725" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" >Local filesystem</text>
+<text x="847" y="763" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >Model checkpoint files</text>
+<text x="847" y="795" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >Uploaded videos + snapshots</text>
+<path d="M582 610 V683" fill="none" stroke="#53657a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" />
+<path d="M998 610 V683" fill="none" stroke="#53657a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" />
+<text x="418" y="898" fill="#245fd3" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="600" >Single worker launch on 127.0.0.1:8000</text>
+<text x="418" y="932" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" >Shared operator workspace; source-specific zones</text>
+<rect x="1375" y="245" width="477" height="340" rx="18" fill="#eef4ff" stroke="#bbcdf2" stroke-width="2" />
+<text x="1401" y="290" fill="#245fd3" font-family="Segoe UI,Arial,sans-serif" font-size="31" font-weight="700" >Operator browser</text>
+<text x="1401" y="332" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="600" >React + TypeScript + Tailwind</text>
+<text x="1401" y="380" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Live JPEG + canvas overlays</text>
+<text x="1401" y="419" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Zone editor and source controls</text>
+<text x="1401" y="458" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Alert history, evidence and CSV</text>
+<text x="1401" y="497" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" >Model, settings and ADAM panels</text>
+<text x="1401" y="559" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Up to 16 viewers share one monitor</text>
+<path d="M1375 364 H1200 V364 H1172" fill="none" stroke="#53657a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" />
+<text x="1278" y="339" fill="#245fd3" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="600" text-anchor="middle">REST</text>
+<path d="M1172 477 H1375" fill="none" stroke="#53657a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" />
+<text x="1273" y="454" fill="#245fd3" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="600" text-anchor="middle">WS: state + JPEG</text>
+<rect x="1375" y="683" width="477" height="230" rx="18" fill="#fff5e6" stroke="#dcc39d" stroke-width="2" />
+<text x="1401" y="727" fill="#a25b07" font-family="Segoe UI,Arial,sans-serif" font-size="30" font-weight="700" >ADAM-6050 I/O</text>
+<text x="1401" y="770" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >Modbus TCP  |  10.0.0.1:502</text>
+<text x="1401" y="804" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >Digital outputs DO1–DO5</text>
+<text x="1401" y="838" fill="#17263c" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="400" >Manual control + selected auto triggers</text>
+<text x="1401" y="890" fill="#a25b07" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Live-camera auto path currently covers PPE</text>
+<path d="M1172 570 H1284 V794 H1375" fill="none" stroke="#53657a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" />
+<text x="1266" y="650" fill="#a25b07" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="600" text-anchor="middle">Modbus</text>
+<text x="1266" y="677" fill="#a25b07" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="600" text-anchor="middle">TCP</text>
+<text x="1375" y="946" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" >Manual I/O uses a separate /ws/adam connection</text>
+<text x="68" y="990" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" >Default transport is local HTTP/WS. A TLS reverse proxy is an additional deployment component when remote access is required.</text>
+<path d="M68 1015 H1852" stroke="#b7c7d6" stroke-width="1"/>
+<text x="68" y="1048" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" >AiCS  |  Implemented architecture on GitHub main 06d9c46  |  Reviewed 10 Dec 2026</text>
+<text x="1852" y="1048" fill="#53657a" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="600" text-anchor="end">Runtime and deployment</text></svg>
